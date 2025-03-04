@@ -8,6 +8,7 @@ from sklearn.model_selection import train_test_split
 import numpy as np
 from pathlib import Path
 import os 
+from prettytable import PrettyTable
 
 current_file = Path(__file__).resolve()
 project_root = current_file.parent.parent.parent
@@ -401,3 +402,14 @@ def create_stratified_mixture(
         'test': pd.concat([z0_test, z1_test]).sample(frac=1, random_state=seed).reset_index(drop=True),
         'settings': setting
     }
+
+
+def print_pretty_table(val, p_z0_train, n_z0_train_pos, p_z1_train, n_z1_train_pos, 
+                      p_z0_test, n_z0_test_pos, p_z1_test, n_z1_test_pos, n_train, n_test):
+    table = PrettyTable()
+    table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)", "Z=1 (# samples)", " # total samples"]
+    table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})", f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train ])
+    table.add_row([str.capitalize(val), f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
+    
+    print(f"\nEmpirical Probabilities for train and {val}")
+    print(table)

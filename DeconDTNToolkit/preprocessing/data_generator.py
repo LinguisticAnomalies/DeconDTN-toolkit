@@ -19,6 +19,7 @@ from .utils import (
     generate_experiment_configurations, 
     load_data, 
     create_stratified_mixture,
+    print_pretty_table,
 )
 
 logger = logging.getLogger(__name__)
@@ -93,7 +94,7 @@ class CfDataGenerator:
         )
 
     
-    def _validate_distribution(self, verbose, tol: float = 0.03) -> None:
+    def _validate_distribution(self, verbose, val = 'test', tol: float = 0.03) -> None:
         """Validate dataset meets distribution requirements"""
         train_df = self.datasets["train"]
         test_df = self.datasets["test"]
@@ -104,14 +105,23 @@ class CfDataGenerator:
         p_z1_test = self._calc_conditional_prob(test_df, 1)
         p_z0_test = self._calc_conditional_prob(test_df, 0)
 
+        # Calculate number of samples
+        n_z1_train_pos = len(train_df[(train_df['confounder'] == 1) & (train_df['target'] == 1)])
+        n_z0_train_pos = len(train_df[(train_df['confounder'] == 0) & (train_df['target'] == 1)])
+        n_z1_test_pos = len(test_df[(test_df['confounder'] == 1) & (test_df['target'] == 1)])
+        n_z0_test_pos = len(test_df[(test_df['confounder'] == 0) & (test_df['target'] == 1)])
+
+        # total train and test samples
+        n_train = len(train_df)
+        n_test = len(test_df)
+
         if verbose:
-            print("\n" + "Empirical Probabilities of Y=1 given Z")
-            print("-"*25)
-            print("| P(Y=1|Z) | Z=0 |  Z=1  |")
-            print("-"*25)
-            print(f"| Train    | {p_z0_train:.2f} | {p_z1_train:.2f} |")
-            print(f"| Test     | {p_z0_test:.2f} | {p_z1_test:.2f} |")
-            print("-"*25)
+            print_pretty_table(val=val, p_z1_train=p_z1_train, p_z0_train=p_z0_train,
+                                p_z1_test=p_z1_test, p_z0_test=p_z0_test, 
+                                n_z1_train_pos=n_z1_train_pos, n_z0_train_pos=n_z0_train_pos, 
+                                n_z1_test_pos=n_z1_test_pos, n_z0_test_pos=n_z0_test_pos,
+                                n_train=n_train, n_test=n_test
+            )
 
         if not (np.isclose(p_z1_train, self.config.p_pos_train_z1, atol=tol, rtol=tol) and
                 np.isclose(p_z0_train, self.config.p_pos_train_z0, atol=tol, rtol=tol) and
