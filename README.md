@@ -20,7 +20,7 @@ The skeleton of the repo can be:
 ## Preprocessing
 
 ```python
-from src.preprocessing.data_generator import cf_train_test_split
+from src.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
 
 train_df, test_df = cf_train_test_split(
     data_name="pitts",
@@ -35,34 +35,47 @@ train_df, test_df = cf_train_test_split(
     verbose=True
 )
 
-print(train_df.head())
 # INFO:src.preprocessing.utils:Generated 1 valid configurations
+# Empirical Probabilities generated datasets:
+# +------------+-----------------+-----------------+------------------+
+# |  P(Y=1|Z)  | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
+# +------------+-----------------+-----------------+------------------+
+# |   Train    |    0.20 (40)    |    0.80 (160)   |       400        |
+# | Validation |    0.20 (10)    |    0.80 (40)    |       100        |
+# |    Test    |    0.80 (60)    |    0.20 (15)    |       150        |
+# +------------+-----------------+-----------------+------------------+
 
-# Empirical Probabilities for train and test
+train_df, test_series = cf_split_fixed_train(
+        data_name="pitts",
+        train_pos_z0=0.2,
+        train_pos_z1=0.8,
+        alpha_test=[0.25, 0.50],
+        test_size=150,
+        pz=0.5,
+        random_state=2025,
+        min_samples=10,
+        verbose=True,
+)
+
+# for alpha_test=0.25:
+# Empirical Probabilities generated datasets:
 # +----------+-----------------+-----------------+------------------+
 # | P(Y=1|Z) | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
 # +----------+-----------------+-----------------+------------------+
 # |  Train   |    0.20 (60)    |    0.80 (240)   |       600        |
 # |   Test   |    0.80 (60)    |    0.20 (15)    |       150        |
 # +----------+-----------------+-----------------+------------------+
-# INFO:src.preprocessing.utils:Generated 1 valid configurations
-
-# Empirical Probabilities for train and validation
-# +------------+-----------------+-----------------+------------------+
-# |  P(Y=1|Z)  | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
-# +------------+-----------------+-----------------+------------------+
-# |   Train    |    0.20 (40)    |    0.80 (160)   |       400        |
-# | Validation |    0.20 (10)    |    0.80 (40)    |       100        |
-# +------------+-----------------+-----------------+------------------+
+# 
+# for alpha_test=0.5:
+# Empirical Probabilities generated datasets:
+# +----------+-----------------+-----------------+------------------+
+# | P(Y=1|Z) | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
+# +----------+-----------------+-----------------+------------------+
+# |  Train   |    0.20 (60)    |    0.80 (240)   |       600        |
+# |   Test   |    0.67 (50)    |    0.33 (25)    |       150        |
+# +----------+-----------------+-----------------+------------------+
 ```
 
-| id  | file  | source  | gender | text                                                 | label |
-|-----|-------|--------|--------|------------------------------------------------------|-------|
-| 289 | 289-2 | address | 1      | Wahoo ho ho. Well it's kind of a calamity isn't... | 1     |
-| 178 | 178-1 | address | 1      | taking some cookies. And falling over. And mot... | 1     |
-| 465 | 465-0 | address | 1      | she's doing the dishes. He's on the cookie try... | 1     |
-| 094 | 094-3 | address | 1      | mother son and daughter. The water's spilling ... | 1     |
-| 612 | 612-0 | address | 0      | Well for one thing the boy is stealing cookies... | 0     |
 
 
 ## Algorithms

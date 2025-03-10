@@ -417,7 +417,7 @@ def print_pretty_table(train_df: pd.DataFrame, test_df: pd.DataFrame,
     table = PrettyTable()
     table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)", "Z=1 (# samples)", " # total samples"]
     table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})", f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train ])
-    if val_df:
+    if val_df is not None:
         p_z1_val = calc_conditional_prob(val_df, 1)
         p_z0_val = calc_conditional_prob(val_df, 0)
         n_z1_val_pos = len(val_df[(val_df['confounder'] == 1) & (val_df['target'] == 1)])
@@ -426,5 +426,5 @@ def print_pretty_table(train_df: pd.DataFrame, test_df: pd.DataFrame,
         table.add_row(["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
     table.add_row(["Test", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
     
-    print(f"\nEmpirical Probabilities generated datasets:")
+    print(f"Empirical Probabilities generated datasets:")
     print(table)

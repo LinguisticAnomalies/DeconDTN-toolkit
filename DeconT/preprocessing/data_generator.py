@@ -260,7 +260,7 @@ def cf_split_fixed_train(
     
     if verbose:
         for key, val in test_seq.items():
-            print(f'for {key}:')
+            print(f'\nfor {key}:')
             print_pretty_table(train_df=train_data, test_df=val)
     return train_data, test_seq
 
