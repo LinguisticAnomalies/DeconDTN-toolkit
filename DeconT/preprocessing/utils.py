@@ -1,13 +1,10 @@
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Union
-import itertools
-import warnings
 import logging
 import pandas as pd
 from sklearn.model_selection import train_test_split
 import numpy as np
 from pathlib import Path
-import os 
 from prettytable import PrettyTable
 
 current_file = Path(__file__).resolve()
@@ -149,10 +146,10 @@ def calculate_sample_requirements(
     )
 
 def generate_experiment_configurations(
-    train_pos_probs_z0: Union[float, List[float]],
-    train_pos_probs_z1: Union[float, List[float]],
-    alpha_tests: Union[float, List[float]],
-    mix_probs_z1: Union[float, List[float]] = (0.5,),
+    train_pos_probs_z0: float,
+    train_pos_probs_z1: float,
+    alpha_tests: float,
+    mix_probs_z1: float = 0.5,
     test_size: int = 150,
     min_samples: int = 10
 ) -> List[SampleRequirements]:
@@ -169,33 +166,21 @@ def generate_experiment_configurations(
     Returns:
         List of valid SampleRequirements configurations
     """
-    params = {
-        'p0': _ensure_list(train_pos_probs_z0),
-        'p1': _ensure_list(train_pos_probs_z1),
-        'alpha': _ensure_list(alpha_tests),
-        'mix_z1': _ensure_list(mix_probs_z1)
-    }
-
-    valid_configs = []
-    for p0, p1, alpha, mix_z1 in itertools.product(*params.values()):
-        config = calculate_sample_requirements(
-            train_pos_prob_z0=p0,
-            train_pos_prob_z1=p1,
-            mix_prob_z1=mix_z1,
-            alpha_test=alpha,
-            test_size=test_size,
-            min_samples=min_samples,
-            verbose=True
-        )
-        if config:
-            valid_configs.append(config)
     
-    logger.info(f"Generated {len(valid_configs)} valid configurations")
-    return valid_configs
-
-def _ensure_list(param: Union[float, List[float]]) -> List[float]:
-    """Ensure parameter is a list"""
-    return param if isinstance(param, (list, tuple)) else [param]
+    config = calculate_sample_requirements(
+        train_pos_prob_z0=train_pos_probs_z0,
+        train_pos_prob_z1=train_pos_probs_z1,
+        mix_prob_z1=mix_probs_z1,
+        alpha_test=alpha_tests,
+        test_size=test_size,
+        min_samples=min_samples,
+        verbose=True
+    )
+    if config:
+        logger.info(f"Generated valid configuration: {config}")
+    else:
+        raise ValueError("No valid configurations found")
+    return config
 
 
 
@@ -318,8 +303,10 @@ def id_aware_split(
     
     return df_train, df_test
     
-
-            
+def calc_conditional_prob(df: pd.DataFrame, z_value: int) -> float:
+        """Calculate P(Y=1|Z=z)"""
+        subset = df[df['confounder'] == z_value]
+        return len(subset[subset['target'] == 1]) / len(subset)  
 
 def _sample_to_size(
     df: pd.DataFrame,
@@ -342,8 +329,13 @@ def check_mutual_exclusive(train_df: pd.DataFrame, test_df: pd.DataFrame, id_col
     """Check if IDs are mutually exclusive in train and test sets"""
     if not set(train_df[id_col]).isdisjoint(test_df[id_col]) and (len(set(train_df[id_col]))!=1 or len(set(test_df[id_col]))!=1):
         raise ValueError("Train and test sets are not mutually exclusive")
-    
-def create_stratified_mixture(
+
+
+
+
+
+
+def create_joint_split(
     z0_df: pd.DataFrame,
     z1_df: pd.DataFrame,
     target_col: str,
@@ -365,7 +357,7 @@ def create_stratified_mixture(
         Dictionary with 'train' and 'test' DataFrames
     """
     np.random.seed(seed)
-    pd.util.hash_pandas_object = pd.util.hash_pandas_object  # Fix for pandas 2.0+
+    # pd.util.hash_pandas_object = pd.util.hash_pandas_object  # Fix for pandas 2.0+
 
     def process_group(df_group: pd.DataFrame, prefix: str) -> Tuple[pd.DataFrame, pd.DataFrame]:
         pos_df = df_group[df_group[target_col] == 1]
@@ -404,12 +396,35 @@ def create_stratified_mixture(
     }
 
 
-def print_pretty_table(val, p_z0_train, n_z0_train_pos, p_z1_train, n_z1_train_pos, 
-                      p_z0_test, n_z0_test_pos, p_z1_test, n_z1_test_pos, n_train, n_test):
+def print_pretty_table(train_df: pd.DataFrame, test_df: pd.DataFrame,
+                        val_df: Optional[pd.DataFrame] = None) -> None:
+      
+    p_z1_train = calc_conditional_prob(train_df, 1)
+    p_z0_train = calc_conditional_prob(train_df, 0)
+    p_z1_test = calc_conditional_prob(test_df, 1)
+    p_z0_test = calc_conditional_prob(test_df, 0)
+    n_z1_train_pos = len(train_df[(train_df['confounder'] == 1) & (train_df['target'] == 1)])
+    n_z0_train_pos = len(train_df[(train_df['confounder'] == 0) & (train_df['target'] == 1)])
+    n_z1_test_pos = len(test_df[(test_df['confounder'] == 1) & (test_df['target'] == 1)])
+    n_z0_test_pos = len(test_df[(test_df['confounder'] == 0) & (test_df['target'] == 1)])
+
+    # total train and test samples
+    n_train = len(train_df)
+    n_test = len(test_df)
+       
+    
+    
     table = PrettyTable()
     table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)", "Z=1 (# samples)", " # total samples"]
     table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})", f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train ])
-    table.add_row([str.capitalize(val), f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
+    if val_df:
+        p_z1_val = calc_conditional_prob(val_df, 1)
+        p_z0_val = calc_conditional_prob(val_df, 0)
+        n_z1_val_pos = len(val_df[(val_df['confounder'] == 1) & (val_df['target'] == 1)])
+        n_z0_val_pos = len(val_df[(val_df['confounder'] == 0) & (val_df['target'] == 1)])
+        n_val = len(val_df)
+        table.add_row(["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
+    table.add_row(["Test", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
     
-    print(f"\nEmpirical Probabilities for train and {val}")
+    print(f"\nEmpirical Probabilities generated datasets:")
     print(table)
