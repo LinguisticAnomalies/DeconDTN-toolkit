@@ -46,15 +46,15 @@ train_df, test_df = cf_train_test_split(
 # +------------+-----------------+-----------------+------------------+
 
 train_df, test_series = cf_split_fixed_train(
-        data_name="pitts",
-        train_pos_z0=0.2,
-        train_pos_z1=0.8,
-        alpha_test=[0.25, 0.50],
-        test_size=150,
-        pz=0.5,
-        random_state=2025,
-        min_samples=10,
-        verbose=True,
+    data_name="pitts",
+    train_pos_z0=0.2,
+    train_pos_z1=0.8,
+    alpha_test=[0.25, 0.50],
+    test_size=150,
+    pz=0.5,
+    random_state=2025,
+    min_samples=10,
+    verbose=True,
 )
 
 # for alpha_test=0.25:
