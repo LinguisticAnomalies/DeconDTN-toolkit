@@ -10,9 +10,10 @@ from sklearn.linear_model import LogisticRegression
 from typing import Optional, Literal
 
 
-model = RegressionModel()
+
 
 #### Important for function calling
+# model = RegressionModel()
 # z_category = ["dynGen", "wsf"]
 # y_Categories = [0, 1]
 # domain_col = "dfSource"
@@ -22,6 +23,7 @@ model = RegressionModel()
 
 def doInference(
     df_in,
+    domain_col,
     x_transform,
     clf_backdoor,
     clf_noBackdoor,
@@ -174,7 +176,9 @@ class RegressionModel:
 
         self.clf_vanilla.fit(X=x_transform_train, y=y_train)
 
-    def predict(self, test_df):
+    def predict(self, 
+                test_df: pd.DataFrame,
+                adjust_mode: Literal["noBackdoor", 'Backdoor']):
 
         if self.transform == "Sentence-BERT":
             x_transform_test_df = self.vectorizer.encode(test_df[self.txt_col])
@@ -186,6 +190,7 @@ class RegressionModel:
         inference_df = doInference(
             df_in=test_df,
             x_transform=x_transform_test_df,
+            domain_col=self.domain_col,
             clf_backdoor=self.clf,
             clf_noBackdoor=self.clf_vanilla,
             p_z=self.p_z,
