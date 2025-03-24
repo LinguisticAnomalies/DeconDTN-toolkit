@@ -4,7 +4,7 @@ import itertools
 from math import ceil
 from sklearn.model_selection import train_test_split
 from warnings import warn
-
+import math
 
 def prob_split(p_pos_train_z1, p_pos_train_z0, p_mix_z1, alpha_test):
     """Calculate probability constraint given some priors"""
@@ -39,89 +39,6 @@ def prob_split(p_pos_train_z1, p_pos_train_z0, p_mix_z1, alpha_test):
         "C_z": C_z,
     }
 
-
-def number_split(p_pos_train_z1, 
-                 p_pos_train_z0, 
-                 p_mix_z1, 
-                 alpha_test, 
-                 train_test_ratio=5, 
-                 n_test=100, 
-                 verbose=True):
-    """
-    Calculates the required number of samples for each category in a confounded dataset.
-
-    Args:
-        p_pos_train_z1: Probability of positive class in training set for Z=1.
-        p_pos_train_z0: Probability of positive class in training set for Z=0.
-        p_mix_z1: Probability of Z=1 in the source domain.
-        alpha_test: Confounding strength in the test set.
-        train_test_ratio: Ratio of training samples to test samples.
-        n_test: Number of test samples.
-        verbose: Whether to print warnings.
-
-    Returns:
-        A dictionary containing the calculated sample numbers for each category, 
-        or None if the calculation results in invalid values.
-    """
-
-    assert isinstance(train_test_ratio, int)
-    assert isinstance(n_test, int)
-    
-    mix_param_dict = prob_split(
-        p_pos_train_z0=p_pos_train_z0,
-        p_pos_train_z1=p_pos_train_z1,
-        p_mix_z1=p_mix_z1,
-        alpha_test=alpha_test,
-    )
-
-    if not all(0 < mix_param_dict[key] < 1 for key in mix_param_dict.keys() if key not in ['alpha_test', 'alpha_train']):
-        if verbose:
-            print(f"Invalid test set probabilities: P(Y=1|Z=0):{mix_param_dict['p_pos_test_z0']}, P(Y=1|Z=1):{mix_param_dict['p_pos_test_z1']}")
-        return None
-
-    n_train = n_test * train_test_ratio
-
-    # Calculate sample sizes for each group
-    n_z1_train = ceil(n_train * mix_param_dict["C_z"])
-    n_z1_test = ceil(n_test * mix_param_dict["C_z"])
-
-    n_z0_train = n_train - n_z1_train
-    n_z0_test = n_test - n_z1_test
-
-    n_z1_p_train = ceil(n_z1_train * mix_param_dict["p_pos_train_z1"])
-    n_z0_p_train = ceil(n_z0_train * mix_param_dict["p_pos_train_z0"])
-
-    n_z1_p_test = ceil(n_z1_test * mix_param_dict['p_pos_test_z1'])
-    n_z0_p_test = ceil(n_z0_test * mix_param_dict['p_pos_test_z0'])
-
-    n_z1_n_train = n_z1_train - n_z1_p_train
-    n_z0_n_train = n_z0_train - n_z0_p_train
-
-    n_z1_n_test = n_z1_test - n_z1_p_test
-    n_z0_n_test = n_z0_test - n_z0_p_test
-
-    # Check for invalid sample numbers (negative or zero)
-    if any(val <= 0 for val in [n_z0_p_train, n_z0_n_train, n_z1_p_train, n_z1_n_train, 
-                               n_z0_p_test, n_z0_n_test, n_z1_p_test, n_z1_n_test]):
-        if verbose:
-            print("Invalid sample numbers encountered.")
-        return None
-
-    ans = {
-        "n_train": n_train,
-        "n_test": n_test,
-        "n_z0_pos_train": n_z0_p_train,
-        "n_z0_neg_train": n_z0_n_train,
-        "n_z0_pos_test": n_z0_p_test,
-        "n_z0_neg_test": n_z0_n_test,
-        "n_z1_pos_train": n_z1_p_train,
-        "n_z1_neg_train": n_z1_n_train,
-        "n_z1_pos_test": n_z1_p_test,
-        "n_z1_neg_test": n_z1_n_test,
-        "mix_param_dict": mix_param_dict
-    }
-
-    return ans
 
 
 def theo_config(p_pos_train_z0, p_pos_train_z1, alpha_test, n_test, train_test_ratio):
