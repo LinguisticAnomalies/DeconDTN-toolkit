@@ -1,4 +1,5 @@
 import pandas as pd
+import numpy as np
 import pathlib
 
 
@@ -20,6 +21,9 @@ def load_HateSpeech_dynGen(
     df_dynGen["label"] = df_dynGen["label"].map({"hate": "hate", "nothate": "nothate"})
     df_dynGen["dfSource"] = "dynGen"
     df_dynGen["label_binary"] = df_dynGen["label"].map({"hate": 1, "nothate": 0})
+
+    df_dynGen["ssid"] = ["dynGen_" + str(x) for x in np.arange(len(df_dynGen))]
+
     return df_dynGen
 
 
@@ -57,6 +61,8 @@ def load_HateSpeech_wsf(
     df_wsf["label"] = df_wsf["label"].map({"hate": "hate", "noHate": "nothate"})
     df_wsf["dfSource"] = "wsf"
     df_wsf["label_binary"] = df_wsf["label"].map({"hate": 1, "nothate": 0})
+
+    df_wsf["ssid"] = ["wsf_" + str(x) for x in np.arange(len(df_wsf))]
 
     return df_wsf
 

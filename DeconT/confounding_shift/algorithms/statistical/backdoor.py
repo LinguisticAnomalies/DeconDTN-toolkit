@@ -175,7 +175,7 @@ class RegressionModel:
         self.clf_vanilla.fit(X=x_transform_train, y=y_train)
 
     def predict(
-        self, test_df: pd.DataFrame, adjust_mode: Literal["noBackdoor", "Backdoor"]
+        self, test_df: pd.DataFrame
     ):
 
         if self.transform == "Sentence-BERT":

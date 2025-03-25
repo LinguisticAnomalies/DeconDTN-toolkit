@@ -5,6 +5,10 @@ from DeconT.confounding_shift.utils import create_mix
 
 from DeconT.confounding_shift.algorithms.statistical import RegressionModel
 
+import pandas as pd
+import numpy as np
+import os
+
 # %%
 #### Load & Process Data
 df_dynGen = load_HateSpeech_dynGen(
@@ -21,12 +25,15 @@ df_wsf = load_HateSpeech_wsf(
 df0 = df_dynGen
 df1 = df_wsf
 
+# %%
 #### Specify Data Specs
 label_main_binary = "label_binary"
 z_category = ["dynGen", "wsf"]
 y_Categories = [0, 1]
 txt_col = "text"
 domain_col = "dfSource"
+
+ssid_col = "ssid"
 
 # %%
 
@@ -90,6 +97,173 @@ model.train()
 
 # %%
 
-#### Model Eval
-df_pred_noBackdoor = model.predict(test_df=dfs["test"], adjust_mode="noBackdoor")
-df_pred_Backdoor = model.predict(test_df=dfs["test"], adjust_mode="Backdoor")
+#### Model Predictions
+array_df0_pred = model.predict(test_df=df0)
+array_df1_pred = model.predict(test_df=df1)
+
+
+# %%
+df0_pred_nobackdoor = pd.concat(
+    [
+        df0[ssid_col],
+        df0[label_main_binary],
+        df0[domain_col],
+        pd.DataFrame(array_df0_pred["probs_noBackdoor"]),
+    ],
+    axis=1,
+    ignore_index=True,
+)
+df0_pred_nobackdoor.columns = [
+    ssid_col,
+    label_main_binary,
+    domain_col,
+    "ycat_0",
+    "ycat_1",
+]
+
+df1_pred_nobackdoor = pd.concat(
+    [
+        df1[ssid_col],
+        df1[label_main_binary],
+        df1[domain_col],
+        pd.DataFrame(array_df1_pred["probs_noBackdoor"]),
+    ],
+    axis=1,
+    ignore_index=True,
+)
+df1_pred_nobackdoor.columns = [
+    ssid_col,
+    label_main_binary,
+    domain_col,
+    "ycat_0",
+    "ycat_1",
+]
+
+df0_pred_backdoor = pd.concat(
+    [
+        df0[ssid_col],
+        df0[label_main_binary],
+        df0[domain_col],
+        pd.DataFrame(array_df0_pred["probs_noBackdoor"]),
+    ],
+    axis=1,
+    ignore_index=True,
+)
+df0_pred_backdoor.columns = [
+    ssid_col,
+    label_main_binary,
+    domain_col,
+    "ycat_0",
+    "ycat_1",
+]
+
+df1_pred_backdoor = pd.concat(
+    [
+        df1[ssid_col],
+        df1[label_main_binary],
+        df1[domain_col],
+        pd.DataFrame(array_df1_pred["probs_noBackdoor"]),
+    ],
+    axis=1,
+    ignore_index=True,
+)
+df1_pred_backdoor.columns = [
+    ssid_col,
+    label_main_binary,
+    domain_col,
+    "ycat_0",
+    "ycat_1",
+]
+# %%
+#### Save Predictions
+outdir = "../test/output/BackdoorAdjustment/"
+os.makedirs(outdir, exist_ok=True)
+
+df0_pred_nobackdoor.to_csv(f"{outdir}/HateSpeech_noBackdoor_df0.csv")
+df1_pred_nobackdoor.to_csv(f"{outdir}/HateSpeech_noBackdoor_df1.csv")
+
+df0_pred_backdoor.to_csv(f"{outdir}/HateSpeech_Backdoor_df0.csv")
+df1_pred_backdoor.to_csv(f"{outdir}/HateSpeech_Backdoor_df1.csv")
+
+
+# %%
+########################
+#### Full Eval
+########################
+from DeconT.confounding_shift.evaluations import FullEval
+
+# %%
+outdir = "../test/output/BackdoorAdjustment/"
+df0_pred_nobackdoor = pd.read_csv(f"{outdir}/HateSpeech_noBackdoor_df0.csv")
+df1_pred_nobackdoor = pd.read_csv(f"{outdir}/HateSpeech_noBackdoor_df1.csv")
+
+# %%
+### Filter out used ones
+df0_pred_nobackdoor = df0_pred_nobackdoor[
+    ~df0_pred_nobackdoor[ssid_col].isin(dfs["train"][ssid_col])
+].reset_index(drop=True)
+
+df1_pred_nobackdoor = df1_pred_nobackdoor[
+    ~df1_pred_nobackdoor[ssid_col].isin(dfs["train"][ssid_col])
+].reset_index(drop=True)
+
+
+# %%
+p_pos_train_z0_ls = np.arange(0, 1, 0.1)
+p_pos_train_z1_ls = np.arange(0, 1, 0.1)
+p_mix_z1_ls = np.arange(0, 1, 0.1)
+
+
+# %%
+fullEval = FullEval(
+    df0=df0_pred_nobackdoor,
+    df1=df1_pred_nobackdoor,
+    domain_col=domain_col,
+    z_Categories=z_category,
+    p_pos_train_z0_ls=p_pos_train_z0_ls,
+    p_pos_train_z1_ls=p_pos_train_z1_ls,
+    p_mix_z1_ls=p_mix_z1_ls,
+    n_test=200,
+    label=label_main_binary,
+    train_test_ratio=4,
+)
+
+
+# %%
+df_results = fullEval.doEval(logfile="../test/log.txt")
+
+# %%
+df_results.to_csv("../test/output/Results/HateSpeech/noBackdoor.csv")
+
+
+# %%
+df_results = pd.read_csv("../test/output/Results/HateSpeech/noBackdoor.csv")
+# %%
+from DeconT.confounding_shift.utils import get_coefLog10
+
+#%%
+#### Use results to calculate coef
+
+#### The training set is fixed.
+#### Only check C_y = 0.5 & C_z=0.5
+ylabel_toPlot = "auprc_weightsEdited"
+
+_df = df_results.copy()
+_df['alpha_train'] = _df['alpha_train'].round(4)
+
+
+_df['C_y'] = _df['C_y'].round(4)
+
+
+_df = _df.query("C_y.isin([0.5])")
+_df = _df.query("C_z.isin([0.5])")
+
+
+for item in _df.groupby("C_y"):
+    # item[1] is a grouped data frame
+
+    coef = get_coefLog10(
+        x=list(item[1]["alpha_test"]), y=list(item[1][ylabel_toPlot])
+    )
+
+    print(coef[0])
