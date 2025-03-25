@@ -13,12 +13,18 @@ The skeleton of the repo can be:
 └── evaluations
 
 ```
-## Dataset
+
+
+# Example
+For a full example on the recommended pipeline (currently using the Backdoor Adjusting), refer to the `examples`.
+
+
+# Dataset
 - HateSpeech (public)
 - Pittsburg
 
 
-### Hate Speech
+## Hate Speech
 Get data from:
 
 ```bash
@@ -52,7 +58,7 @@ df_wsf = load_HateSpeech_wsf(
 ```
 
 
-### CD
+## CD
 
 ```python
 df_all = load_cd(
@@ -63,7 +69,7 @@ df_r56 = df_all["r56"]
 ```
 
 
-### SHAC
+## SHAC
 
 ```python
 
@@ -76,7 +82,7 @@ df_shac_mimic = df_shac.query("location == 'mimic'").reset_index(drop=True)
 
 ```
 
-## Preprocessing
+# Preprocessing
 
 ```python
 from src.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
@@ -137,7 +143,7 @@ train_df, test_series = cf_split_fixed_train(
 
 
 
-## Algorithms
+# Algorithms
 Install
 
 ```bash
@@ -145,7 +151,7 @@ pip install ./
 ```
 
 We aim to include the following debias algorithms in this toolkit:
-### Statistical 
+## Statistical 
 - Backdoor adjustment
 ```python
 from DeconT.confounding_shift.algorithms.statistical import RegressionModel
@@ -153,16 +159,16 @@ from DeconT.confounding_shift.algorithms.statistical import RegressionModel
 
 ```
 
-### Distributional adjustment
+## Distributional adjustment
 - Oversampling
 - Assorted data augmentation techniques
-### Modify loss function / architecture
+## Modify loss function / architecture
 - Gradient reversal
 - MMD
 - GDRO
 - ConGater
 - ModDiffy
-### Modify hidden states
+## Modify hidden states
 - Confounder filtering
 - Task vectors
 
