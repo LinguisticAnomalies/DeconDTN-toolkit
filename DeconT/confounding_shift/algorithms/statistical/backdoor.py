@@ -10,8 +10,6 @@ from sklearn.linear_model import LogisticRegression
 from typing import Optional, Literal
 
 
-
-
 #### Important for function calling
 # model = RegressionModel()
 # z_category = ["dynGen", "wsf"]
@@ -176,9 +174,9 @@ class RegressionModel:
 
         self.clf_vanilla.fit(X=x_transform_train, y=y_train)
 
-    def predict(self, 
-                test_df: pd.DataFrame,
-                adjust_mode: Literal["noBackdoor", 'Backdoor']):
+    def predict(
+        self, test_df: pd.DataFrame, adjust_mode: Literal["noBackdoor", "Backdoor"]
+    ):
 
         if self.transform == "Sentence-BERT":
             x_transform_test_df = self.vectorizer.encode(test_df[self.txt_col])

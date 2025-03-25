@@ -1,14 +1,12 @@
 [project]
 name = "DeconDTNToolkit"
 description = "Deconfounding DTN Toolkit"
-authors = [
-    {name = "Xiruo Ding"}, 
-    {name = "Zhecheng Zhang"},
-]
+authors = [{ name = "Xiruo Ding" }, { name = "Zhecheng Zhang" }]
 dynamic = ["version"]
-requires-python = "== 3.9"
-readme = {file = "README.md", content-type = "text/markdown"}
+requires-python = ">=3.9,<3.10"
+readme = { file = "README.md", content-type = "text/markdown" }
 license = "Apache-2.0"
+dependencies = ["numpy", "pandas", "scikit-learn", "tqdm", "sentence-transformers"]
 
 [build-system]
 requires = ["setuptools", "wheel"]
