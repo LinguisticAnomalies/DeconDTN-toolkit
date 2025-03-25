@@ -14,8 +14,67 @@ The skeleton of the repo can be:
 
 ```
 ## Dataset
-- HateSpeech (TBC)
+- HateSpeech (public)
 - Pittsburg
+
+
+### Hate Speech
+Get data from:
+
+```bash
+## DynGen
+mkdir -p test/data/HateSpeech
+cd test/data/HateSpeech
+
+wget https://raw.githubusercontent.com/bvidgen/Dynamically-Generated-Hate-Speech-Dataset/refs/heads/main/Dynamically%20Generated%20Hate%20Dataset%20v0.2.3.csv
+
+
+## WSF
+mkdir -p test/data/HateSpeech
+cd test/data/HateSpeech
+git clone https://github.com/Vicomtech/hate-speech-dataset.git
+```
+
+
+Load and Process:
+
+```python
+from DeconT.preprocessing import load_HateSpeech_dynGen, load_HateSpeech_wsf
+
+df_dynGen = load_HateSpeech_dynGen(
+    file="../test/data/HateSpeech/Dynamically Generated Hate Dataset v0.2.3.csv",
+)
+
+df_wsf = load_HateSpeech_wsf(
+    file="../test/data/HateSpeech/hate-speech-dataset/all_files/",
+    annotation_file="../test/data/HateSpeech/hate-speech-dataset/annotations_metadata.csv",
+)
+```
+
+
+### CD
+
+```python
+df_all = load_cd(
+    data_path_avh="processed_path_EXAMPLE/avh/corpus.csv",
+    data_path_r56="processed_path_EXAMPLE/r56/corpus.csv",
+)df_avh = df_all["avh"]
+df_r56 = df_all["r56"]
+```
+
+
+### SHAC
+
+```python
+
+df_shac = load_process_SHAC(replaceNA="all")
+df_shac["label_binary"] = df_shac.apply(lambda x: 1 if x[label] else 0, axis=1)
+df_shac["dfSource"] = df_shac[domain_col]
+
+df_shac_uw = df_shac.query("location == 'uw'").reset_index(drop=True)
+df_shac_mimic = df_shac.query("location == 'mimic'").reset_index(drop=True)
+
+```
 
 ## Preprocessing
 

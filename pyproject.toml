@@ -6,7 +6,7 @@ dynamic = ["version"]
 requires-python = ">=3.9,<3.10"
 readme = { file = "README.md", content-type = "text/markdown" }
 license = "Apache-2.0"
-dependencies = ["numpy", "pandas", "scikit-learn", "tqdm", "sentence-transformers"]
+dependencies = ["numpy", "pandas", "scikit-learn", "tqdm", "sentence-transformers", "pathlib"]
 
 [build-system]
 requires = ["setuptools", "wheel"]
