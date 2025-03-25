@@ -86,7 +86,7 @@ model = RegressionModel(
 # %%
 
 #### Model Train
-model.train(output_dir="../test/output")
+model.train()
 
 # %%
 

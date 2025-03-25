@@ -115,7 +115,7 @@ class RegressionModel:
                 binary=True, min_df=1, stop_words="english"
             )
 
-    def train(self, output_dir: str):
+    def train(self):
 
         if self.transform == "Sentence-BERT":
             # use Sentence-BERT to encode sentences
