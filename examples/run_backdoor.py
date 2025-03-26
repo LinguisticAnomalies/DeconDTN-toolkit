@@ -1,4 +1,9 @@
-# %%
+import sys
+import os
+
+# Get the parent directory
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
 from DeconT.preprocessing import load_HateSpeech_dynGen, load_HateSpeech_wsf
 from DeconT.preprocessing import load_cd
 from DeconT.confounding_shift.utils import create_mix
@@ -233,6 +238,9 @@ fullEval = FullEval(
 df_results = fullEval.doEval(logfile="../test/log.txt")
 
 # %%
+hate_speech_path = '../test/output/Results/HateSpeech'
+if not os.path.exists(hate_speech_path):
+    os.makedirs(hate_speech_path)
 df_results.to_csv("../test/output/Results/HateSpeech/noBackdoor.csv")
 
 
