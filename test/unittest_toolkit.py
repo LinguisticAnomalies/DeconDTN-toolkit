@@ -8,18 +8,19 @@ from DeconT.confounding_shift.utils import create_mix
 
 
 class TestDeconToolkit(unittest.TestCase):
-    def __init__(self, methodName = "runTest"):
+    def __init__(self, methodName="runTest"):
         super().__init__(methodName)
         # Dataset params
         self.dyngen_path = "./test/data/HateSpeech/Dynamically Generated Hate Dataset v0.2.3.csv"
         df_dynGen = pd.read_csv(self.dyngen_path)
         self.n_sample_dyngen = len(df_dynGen)
-        
+
         self.wsf_path = "./test/data/HateSpeech/hate-speech-dataset/all_files/"
         self.wsf_path_anno = "./test/data/HateSpeech/hate-speech-dataset/annotations_metadata.csv"
-        txt_files = glob.glob(os.path.join("./test/data/HateSpeech/hate-speech-dataset/all_files/", "*.txt"))
+        txt_files = glob.glob(os.path.join(
+            "./test/data/HateSpeech/hate-speech-dataset/all_files/", "*.txt"))
         self.n_sample_wsf = len(txt_files)
-        
+
         # Split params
         self.c = {
             "n_train": 800,
@@ -49,41 +50,46 @@ class TestDeconToolkit(unittest.TestCase):
             },
         }
 
-
     def test_load_HateSpeech_dynGen(self):
         df = load_HateSpeech_dynGen(self.dyngen_path)
-        
+
         # Check if DataFrame is loaded properly
         self.assertEqual(len(df), self.n_sample_dyngen)  # Expecting 41144 rows
-        
+
         # Check if label mapping is correct
-        self.assertListEqual(df['label'].unique().tolist(), ['hate', 'nothate'])
+        self.assertListEqual(df['label'].unique().tolist(), [
+                             'hate', 'nothate'])
         self.assertListEqual(df['label_binary'].unique().tolist(), [1, 0])
-        
+
         # Check if dfSource column is added correctly
         self.assertTrue(all(df['dfSource'] == 'dynGen'))
-        
+
         # Check if ssid column is correctly generated
-        expected_ssids = ["dynGen_" + str(x) for x in np.arange(self.n_sample_dyngen)]
+        expected_ssids = ["dynGen_" + str(x)
+                          for x in np.arange(self.n_sample_dyngen)]
         self.assertListEqual(df['ssid'].tolist(), expected_ssids)
 
     def test_load_HateSpeech_wsf(self):
         df = load_HateSpeech_wsf(self.wsf_path, self.wsf_path_anno)
-        
+
         # Check if DataFrame is loaded properly
-        self.assertEqual(len(df), self.n_sample_wsf, "Warning: a presence of data without label")  # Expecting 10944 rows
-        
+        # Expecting 10944 rows
+        self.assertEqual(len(df), self.n_sample_wsf,
+                         "Warning: a presence of data without label")
+
         # Check if label mapping is correct
-        self.assertListEqual(df['label'].unique().tolist(), ['hate', 'nothate'])
+        self.assertListEqual(df['label'].unique().tolist(), [
+                             'hate', 'nothate'])
         self.assertListEqual(df['label_binary'].unique().tolist(), [1, 0])
-        
+
         # Check if dfSource column is added correctly
         self.assertTrue(all(df['dfSource'] == 'wsf'))
-        
+
         # Check if ssid column is correctly generated
-        expected_ssids = ["wsf_" + str(x) for x in np.arange(self.n_sample_dyngen)]
+        expected_ssids = ["wsf_" + str(x)
+                          for x in np.arange(self.n_sample_dyngen)]
         self.assertListEqual(df['ssid'].tolist(), expected_ssids)
-    
+
     def test_create_mix(self):
         label_main_binary = "label_binary"
 
@@ -102,25 +108,37 @@ class TestDeconToolkit(unittest.TestCase):
         df_train, df_test = dfs["train"], dfs["test"]
 
         # Check if DataFrame is create properly according to c
-        self.assertEqual(len(df_train), self.c["n_train"] ) 
+        self.assertEqual(len(df_train), self.c["n_train"])
         self.assertEqual(len(df_test), self.c["n_test"])
         # z0
-        self.assertEqual(len(df_train.loc[(df_train["label_binary"]==1) & (df_train["dfSource"]=='dynGen')]), self.c["n_z0_pos_train"])
-        self.assertEqual(len(df_train.loc[(df_train["label_binary"]==0) & (df_train["dfSource"]=='dynGen')]), self.c["n_z0_neg_train"])
-        self.assertEqual(len(df_test.loc[(df_test["label_binary"]==1) & (df_test["dfSource"]=='dynGen')]), self.c["n_z0_pos_test"])
-        self.assertEqual(len(df_test.loc[(df_test["label_binary"]==0) & (df_test["dfSource"]=='dynGen')]), self.c["n_z0_neg_test"])
+        self.assertEqual(len(df_train.loc[(df_train["label_binary"] == 1) & (
+            df_train["dfSource"] == 'dynGen')]), self.c["n_z0_pos_train"])
+        self.assertEqual(len(df_train.loc[(df_train["label_binary"] == 0) & (
+            df_train["dfSource"] == 'dynGen')]), self.c["n_z0_neg_train"])
+        self.assertEqual(len(df_test.loc[(df_test["label_binary"] == 1) & (
+            df_test["dfSource"] == 'dynGen')]), self.c["n_z0_pos_test"])
+        self.assertEqual(len(df_test.loc[(df_test["label_binary"] == 0) & (
+            df_test["dfSource"] == 'dynGen')]), self.c["n_z0_neg_test"])
         # z1
-        self.assertEqual(len(df_train.loc[(df_train["label_binary"]==1) & (df_train["dfSource"]=='wsf')]), self.c["n_z1_pos_train"])
-        self.assertEqual(len(df_train.loc[(df_train["label_binary"]==0) & (df_train["dfSource"]=='wsf')]), self.c["n_z1_neg_train"])
-        self.assertEqual(len(df_test.loc[(df_test["label_binary"]==1) & (df_test["dfSource"]=='wsf')]), self.c["n_z1_pos_test"])
-        self.assertEqual(len(df_test.loc[(df_test["label_binary"]==0) & (df_test["dfSource"]=='wsf')]), self.c["n_z1_neg_test"])
-        
-        # Check if label mapping is correct
-        self.assertListEqual(dfs["train"]['label'].unique().tolist(), ['hate', 'nothate'])
-        self.assertListEqual(dfs["test"]['label_binary'].unique().tolist(), [1, 0])
+        self.assertEqual(len(df_train.loc[(df_train["label_binary"] == 1) & (
+            df_train["dfSource"] == 'wsf')]), self.c["n_z1_pos_train"])
+        self.assertEqual(len(df_train.loc[(df_train["label_binary"] == 0) & (
+            df_train["dfSource"] == 'wsf')]), self.c["n_z1_neg_train"])
+        self.assertEqual(len(df_test.loc[(df_test["label_binary"] == 1) & (
+            df_test["dfSource"] == 'wsf')]), self.c["n_z1_pos_test"])
+        self.assertEqual(len(df_test.loc[(df_test["label_binary"] == 0) & (
+            df_test["dfSource"] == 'wsf')]), self.c["n_z1_neg_test"])
 
-        self.assertListEqual(dfs["train"]['label'].unique().tolist(), ['hate', 'nothate'])
-        self.assertListEqual(dfs["test"]['label_binary'].unique().tolist(), [1, 0])
+        # Check if label mapping is correct
+        self.assertListEqual(dfs["train"]['label'].unique().tolist(), [
+                             'hate', 'nothate'])
+        self.assertListEqual(
+            dfs["test"]['label_binary'].unique().tolist(), [1, 0])
+
+        self.assertListEqual(dfs["train"]['label'].unique().tolist(), [
+                             'hate', 'nothate'])
+        self.assertListEqual(
+            dfs["test"]['label_binary'].unique().tolist(), [1, 0])
 
         # Check data leakage
         df_train_inner = df_train[~df_train.isin(df_test).all(axis=1)]
