@@ -13,11 +13,7 @@ The skeleton of the repo can be:
 └── evaluations
 
 ```
-# Install
 
-```bash
-pip install ./
-```
 
 # Example
 For a full example on the recommended pipeline (currently using the Backdoor Adjusting), refer to the `examples`.
@@ -148,6 +144,12 @@ train_df, test_series = cf_split_fixed_train(
 
 
 # Algorithms
+Install
+
+```bash
+pip install ./
+```
+
 We aim to include the following debias algorithms in this toolkit:
 ## Statistical 
 - Backdoor adjustment
