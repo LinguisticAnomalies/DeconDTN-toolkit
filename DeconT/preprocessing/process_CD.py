@@ -7,13 +7,13 @@ def merge_text(texts, n_previous_context=3):
     ret = []
 
     for idx, text in enumerate(texts):
-        #### No separator
+        # No separator
         # _text = " ".join(texts[:(idx + 1)][(-1 * n_previous_context):])
 
         # ret.append(_text)
 
-        #### add <SEP> before last sentence
-        _texts = texts[: (idx + 1)][(-1 * n_previous_context) :].tolist()
+        # add <SEP> before last sentence
+        _texts = texts[: (idx + 1)][(-1 * n_previous_context):].tolist()
         _text = " ".join(_texts[:-1]) + "<SEP>" + _texts[-1]
 
         ret.append(_text)
@@ -37,7 +37,8 @@ def load_avh(
     if use_context:
         df_avh_context = df_avh.copy()
 
-        df_avh_context["sent_id_int"] = df_avh_context["sent_id"].str[1:].astype(int)
+        df_avh_context["sent_id_int"] = df_avh_context["sent_id"].str[1:].astype(
+            int)
 
         df_avh_context = df_avh_context.sort_values(
             ["avh_id", "sent_id_int"], ascending=True

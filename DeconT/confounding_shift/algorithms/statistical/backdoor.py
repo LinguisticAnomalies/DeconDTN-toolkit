@@ -10,7 +10,7 @@ from sklearn.linear_model import LogisticRegression
 from typing import Optional, Literal
 
 
-#### Important for function calling
+# Important for function calling
 # model = RegressionModel()
 # z_category = ["dynGen", "wsf"]
 # y_Categories = [0, 1]
@@ -55,7 +55,8 @@ def doInference(
     y_probs_ls = []
 
     for i in range(n_zCats):
-        _y_probs = clf_backdoor.predict_proba(X=x_embeddings_confound_test_ls[i])
+        _y_probs = clf_backdoor.predict_proba(
+            X=x_embeddings_confound_test_ls[i])
         y_probs_ls.append(_y_probs)
 
     # calculate P(Y|X): sum(P(y|x,z) * P(z))
@@ -119,7 +120,8 @@ class RegressionModel:
 
         if self.transform == "Sentence-BERT":
             # use Sentence-BERT to encode sentences
-            x_transform_train = self.vectorizer.encode(self.train_df[self.txt_col])
+            x_transform_train = self.vectorizer.encode(
+                self.train_df[self.txt_col])
 
         elif self.transform == "binaryUnigram":
             x_transform_train = self.vectorizer.fit_transform(
@@ -138,7 +140,7 @@ class RegressionModel:
             * self.v
         )
 
-        #####################  Confound: Backdoor Adjustment
+        # Confound: Backdoor Adjustment
         self.clf = LogisticRegression(
             penalty=self.penalty,
             C=self.C,
@@ -163,7 +165,7 @@ class RegressionModel:
                 sum(self.train_df[self.domain_col] == i) / len(self.train_df)
             )
 
-        #####################  Simple Logistic Regression, WITHOUT confounder
+        # Simple Logistic Regression, WITHOUT confounder
         self.clf_vanilla = LogisticRegression(
             penalty=self.penalty,
             C=self.C,

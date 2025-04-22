@@ -1,21 +1,20 @@
+from DeconT.confounding_shift.utils import get_coefLog10
+from DeconT.confounding_shift.evaluations import FullEval
+import numpy as np
+import pandas as pd
+from DeconT.confounding_shift.algorithms.statistical import RegressionModel
+from DeconT.confounding_shift.utils import create_mix
+from DeconT.preprocessing import load_cd
+from DeconT.preprocessing import load_HateSpeech_dynGen, load_HateSpeech_wsf
 import sys
 import os
 
 # Get the parent directory
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
 
-from DeconT.preprocessing import load_HateSpeech_dynGen, load_HateSpeech_wsf
-from DeconT.preprocessing import load_cd
-from DeconT.confounding_shift.utils import create_mix
-
-from DeconT.confounding_shift.algorithms.statistical import RegressionModel
-
-import pandas as pd
-import numpy as np
-import os
 
 # %%
-#### Load & Process Data
+# Load & Process Data
 df_dynGen = load_HateSpeech_dynGen(
     file="../test/data/HateSpeech/Dynamically Generated Hate Dataset v0.2.3.csv",
 )
@@ -31,7 +30,7 @@ df0 = df_dynGen
 df1 = df_wsf
 
 # %%
-#### Specify Data Specs
+# Specify Data Specs
 label_main_binary = "label_binary"
 z_category = ["dynGen", "wsf"]
 y_Categories = [0, 1]
@@ -42,7 +41,7 @@ ssid_col = "ssid"
 
 # %%
 
-#### Specify Training Specs
+# Specify Training Specs
 c = {
     "n_train": 800,
     "n_test": 200,
@@ -83,7 +82,7 @@ dfs = create_mix(
 )
 
 # %%
-#### Model Init
+# Model Init
 
 model = RegressionModel(
     train_df=dfs["train"],
@@ -97,12 +96,12 @@ model = RegressionModel(
 )
 # %%
 
-#### Model Train
+# Model Train
 model.train()
 
 # %%
 
-#### Model Predictions
+# Model Predictions
 array_df0_pred = model.predict(test_df=df0)
 array_df1_pred = model.predict(test_df=df1)
 
@@ -180,7 +179,7 @@ df1_pred_backdoor.columns = [
     "ycat_1",
 ]
 # %%
-#### Save Predictions
+# Save Predictions
 outdir = "../test/output/BackdoorAdjustment/"
 os.makedirs(outdir, exist_ok=True)
 
@@ -193,9 +192,8 @@ df1_pred_backdoor.to_csv(f"{outdir}/HateSpeech_Backdoor_df1.csv")
 
 # %%
 ########################
-#### Full Eval
+# Full Eval
 ########################
-from DeconT.confounding_shift.evaluations import FullEval
 
 # %%
 outdir = "../test/output/BackdoorAdjustment/"
@@ -203,7 +201,7 @@ df0_pred_nobackdoor = pd.read_csv(f"{outdir}/HateSpeech_noBackdoor_df0.csv")
 df1_pred_nobackdoor = pd.read_csv(f"{outdir}/HateSpeech_noBackdoor_df1.csv")
 
 # %%
-### Filter out used ones
+# Filter out used ones
 df0_pred_nobackdoor = df0_pred_nobackdoor[
     ~df0_pred_nobackdoor[ssid_col].isin(dfs["train"][ssid_col])
 ].reset_index(drop=True)
@@ -247,13 +245,12 @@ df_results.to_csv("../test/output/Results/HateSpeech/noBackdoor.csv")
 # %%
 df_results = pd.read_csv("../test/output/Results/HateSpeech/noBackdoor.csv")
 # %%
-from DeconT.confounding_shift.utils import get_coefLog10
 
-#%%
-#### Use results to calculate coef
+# %%
+# Use results to calculate coef
 
-#### The training set is fixed.
-#### Only check C_y = 0.5 & C_z=0.5
+# The training set is fixed.
+# Only check C_y = 0.5 & C_z=0.5
 ylabel_toPlot = "auprc_weightsEdited"
 
 _df = df_results.copy()

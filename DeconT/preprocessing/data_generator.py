@@ -15,14 +15,15 @@ import pandas as pd
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Union
 from .utils import (
-    generate_experiment_configurations, 
-    load_data, 
+    generate_experiment_configurations,
+    load_data,
     create_joint_split,
     calc_conditional_prob,
     print_pretty_table
 )
 
 logger = logging.getLogger(__name__)
+
 
 @dataclass
 class DataConfig:
@@ -33,9 +34,10 @@ class DataConfig:
     test_size: int = 150
     min_samples: int = 10
 
+
 class CfDataGenerator:
     """Handles dataset creation with controlled confounding effects"""
-    
+
     def __init__(self, data_name: str, data_seed: int, config: DataConfig, save: bool,
                  base_data: Optional[Tuple[pd.DataFrame, pd.DataFrame]] = None) -> None:
         self.data_name = data_name
@@ -46,24 +48,25 @@ class CfDataGenerator:
 
         if base_data:
             self.base_data = base_data
-        
+
     def generate_dataset(self, save_dir: Path = Path("data")) -> None:
         np.random.seed(self.seed)
         """Generate and save dataset with specified characteristics"""
         base_data, label, confounder = load_data(self.data_name)
         self.label = label
         self.confounder = confounder
-                
-        
+
         # replace with user defined base data
         if hasattr(self, 'base_data'):
             base_data = self.base_data
 
-        z0_df = base_data[0].rename(columns={self.label: "target", self.confounder: "confounder"})
-        z1_df = base_data[1].rename(columns={self.label: "target", self.confounder: "confounder"})
-        
+        z0_df = base_data[0].rename(
+            columns={self.label: "target", self.confounder: "confounder"})
+        z1_df = base_data[1].rename(
+            columns={self.label: "target", self.confounder: "confounder"})
+
         sett = self._create_settings()
-        
+
         self.datasets = create_joint_split(
             z0_df=z0_df,
             z1_df=z1_df,
@@ -72,14 +75,11 @@ class CfDataGenerator:
             sample=True,
             seed=self.seed
         )
-        
-        
+
         self._validate_distribution()
         if self.save:
             self._save_data(save_dir)
 
-
-    
     def _create_settings(self) -> List[Dict]:
         """Generate valid dataset configurations"""
         return generate_experiment_configurations(
@@ -91,12 +91,11 @@ class CfDataGenerator:
             min_samples=self.config.min_samples
         )
 
-         
     def _validate_distribution(self, tol: float = 0.03) -> None:
         """Validate dataset meets distribution requirements"""
         train_df = self.datasets["train"]
         test_df = self.datasets["test"]
-        
+
         # Calculate empirical probabilities
         p_z1_train = calc_conditional_prob(train_df, 1)
         p_z0_train = calc_conditional_prob(train_df, 0)
@@ -104,23 +103,24 @@ class CfDataGenerator:
         p_z0_test = calc_conditional_prob(test_df, 0)
 
         # Calculate number of samples
-        n_z1_train_pos = len(train_df[(train_df['confounder'] == 1) & (train_df['target'] == 1)])
-        n_z0_train_pos = len(train_df[(train_df['confounder'] == 0) & (train_df['target'] == 1)])
-        n_z1_test_pos = len(test_df[(test_df['confounder'] == 1) & (test_df['target'] == 1)])
-        n_z0_test_pos = len(test_df[(test_df['confounder'] == 0) & (test_df['target'] == 1)])
+        n_z1_train_pos = len(
+            train_df[(train_df['confounder'] == 1) & (train_df['target'] == 1)])
+        n_z0_train_pos = len(
+            train_df[(train_df['confounder'] == 0) & (train_df['target'] == 1)])
+        n_z1_test_pos = len(
+            test_df[(test_df['confounder'] == 1) & (test_df['target'] == 1)])
+        n_z0_test_pos = len(
+            test_df[(test_df['confounder'] == 0) & (test_df['target'] == 1)])
 
         # total train and test samples
         n_train = len(train_df)
         n_test = len(test_df)
-
 
         if not (np.isclose(p_z1_train, self.config.p_pos_train_z1, atol=tol, rtol=tol) and
                 np.isclose(p_z0_train, self.config.p_pos_train_z0, atol=tol, rtol=tol) and
                 np.isclose(p_z1_test/p_z0_test, self.config.alpha_test, atol=tol, rtol=tol)):
             raise ValueError("Generated data distribution validation failed")
 
-
-    
     def _save_data(self, save_dir: Path) -> None:
         """Save generated datasets to disk"""
         save_dir.mkdir(parents=True, exist_ok=True)
@@ -129,13 +129,12 @@ class CfDataGenerator:
         logger.info(f"Datasets saved to {save_dir}")
 
 
-
 def cf_train_test_split(
-    data_name: str, 
+    data_name: str,
     train_pos_z0: Union[float, List[float]],
     train_pos_z1: Union[float, List[float]],
     alpha_test: Union[float, List[float]],
-    test_size: int, 
+    test_size: int,
     pz: float = 0.5,
     validation_size: Optional[int] = None,
     random_state: int = 2025,
@@ -150,7 +149,7 @@ def cf_train_test_split(
         mix_probs_z1=pz,
         test_size=test_size,
         min_samples=min_samples
-        )
+    )
     generator = CfDataGenerator(data_name, random_state, config, save=False)
     generator.generate_dataset()
     if validation_size:
@@ -165,27 +164,29 @@ def cf_train_test_split(
         )
 
         train_data = generator.datasets['train']
-        base_data = (train_data[train_data['confounder'] == 0], train_data[train_data['confounder'] == 1])
-        val_generator = CfDataGenerator(data_name, random_state, _config, save=False, base_data=base_data)
+        base_data = (train_data[train_data['confounder'] == 0],
+                     train_data[train_data['confounder'] == 1])
+        val_generator = CfDataGenerator(
+            data_name, random_state, _config, save=False, base_data=base_data)
 
         val_generator.generate_dataset()
 
         train_df = val_generator.datasets["train"]
         val_df = val_generator.datasets["test"]
         test_df = generator.datasets["test"]
-        
+
         if verbose:
-            print_pretty_table(train_df=train_df, val_df=val_df, test_df=test_df)
+            print_pretty_table(train_df=train_df,
+                               val_df=val_df, test_df=test_df)
 
         return train_df, val_df, test_df
-    
-    train_df, test_df  = generator.datasets["train"], generator.datasets["test"]
-    
+
+    train_df, test_df = generator.datasets["train"], generator.datasets["test"]
+
     if verbose:
         print_pretty_table(train_df=train_df, test_df=test_df)
 
-
-    return  train_df, test_df
+    return train_df, test_df
 
 
 def cf_split_fixed_train(
@@ -202,23 +203,23 @@ def cf_split_fixed_train(
 ) -> pd.DataFrame:
     """This function is used to generate a fixed train set and 
     then generate test sets with different alpha_test values"""
-    
+
     config = DataConfig(
         p_pos_train_z0=train_pos_z0,
         p_pos_train_z1=train_pos_z1,
         mix_probs_z1=pz,
-        alpha_test = 1, # pseudo balanced test
+        alpha_test=1,  # pseudo balanced test
         test_size=test_size,
         min_samples=min_samples
     )
     generator = CfDataGenerator(data_name, random_state, config, save=False)
     generator.generate_dataset()
-    train_data =  generator.datasets["train"]
+    train_data = generator.datasets["train"]
     remaining_data = generator.datasets["test"]
 
     if not isinstance(alpha_test, list):
         alpha_test = [alpha_test]
-   
+
     test_seq = {}
     for alpha in alpha_test:
         config = DataConfig(
@@ -229,11 +230,11 @@ def cf_split_fixed_train(
             test_size=test_size,
             min_samples=min_samples
         )
-        generator = CfDataGenerator(data_name, random_state, config, save=False, 
-                                    base_data = (remaining_data[remaining_data['confounder'] == 0], 
-                                                remaining_data[remaining_data['confounder'] == 1]))
+        generator = CfDataGenerator(data_name, random_state, config, save=False,
+                                    base_data=(remaining_data[remaining_data['confounder'] == 0],
+                                               remaining_data[remaining_data['confounder'] == 1]))
         generator.generate_dataset()
-        
+
         test_set = generator.datasets["test"]
         test_seq[f'alpha_test={alpha}'] = test_set
 
@@ -246,7 +247,7 @@ def cf_split_fixed_train(
             test_size=validation_size,
             min_samples=min_samples
         )
-        val_generator = CfDataGenerator(data_name, random_state, val_config, 
+        val_generator = CfDataGenerator(data_name, random_state, val_config,
                                         save=False, base_data=(train_data[train_data['confounder'] == 0], train_data[train_data['confounder'] == 1]))
         val_generator.generate_dataset()
         val_df = val_generator.datasets["test"]
@@ -254,16 +255,16 @@ def cf_split_fixed_train(
         if verbose:
             for key, val in test_seq.items():
                 print(f'for {key}:')
-                print_pretty_table(train_df=train_data, val_df=val_df, test_df=val)
+                print_pretty_table(train_df=train_data,
+                                   val_df=val_df, test_df=val)
 
         return train_data, val_df, test_seq
-    
+
     if verbose:
         for key, val in test_seq.items():
             print(f'\nfor {key}:')
             print_pretty_table(train_df=train_data, test_df=val)
     return train_data, test_seq
-
 
 
 if __name__ == "__main__":
@@ -273,6 +274,6 @@ if __name__ == "__main__":
         alpha_test=0.25,
         test_size=150,
     )
-    
+
     generator = CfDataGenerator("pitts", config)
     generator.generate_dataset()

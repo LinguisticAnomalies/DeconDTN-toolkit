@@ -18,9 +18,11 @@ def load_HateSpeech_dynGen(
         file,
     )
 
-    df_dynGen["label"] = df_dynGen["label"].map({"hate": "hate", "nothate": "nothate"})
+    df_dynGen["label"] = df_dynGen["label"].map(
+        {"hate": "hate", "nothate": "nothate"})
     df_dynGen["dfSource"] = "dynGen"
-    df_dynGen["label_binary"] = df_dynGen["label"].map({"hate": 1, "nothate": 0})
+    df_dynGen["label_binary"] = df_dynGen["label"].map(
+        {"hate": 1, "nothate": 0})
 
     df_dynGen["ssid"] = ["dynGen_" + str(x) for x in np.arange(len(df_dynGen))]
 
@@ -56,9 +58,11 @@ def load_HateSpeech_wsf(
 
     df_wsf = df_wsf_raw.merge(df_wsf_annotation, on="file_id", how="inner")
 
-    df_wsf = df_wsf[df_wsf["label"].isin(["hate", "noHate"])].reset_index(drop=True)
+    df_wsf = df_wsf[df_wsf["label"].isin(
+        ["hate", "noHate"])].reset_index(drop=True)
 
-    df_wsf["label"] = df_wsf["label"].map({"hate": "hate", "noHate": "nothate"})
+    df_wsf["label"] = df_wsf["label"].map(
+        {"hate": "hate", "noHate": "nothate"})
     df_wsf["dfSource"] = "wsf"
     df_wsf["label_binary"] = df_wsf["label"].map({"hate": 1, "nothate": 0})
 
@@ -80,7 +84,8 @@ def load_HateSpeech_youtube(
         drop=True
     )
 
-    df_yt["label_binary"] = df_yt["Type"].map({"2. offensive": 1, "0. appropriate": 0})
+    df_yt["label_binary"] = df_yt["Type"].map(
+        {"2. offensive": 1, "0. appropriate": 0})
     df_yt = df_yt.rename(columns={"Text": "text"})
 
     return df_yt

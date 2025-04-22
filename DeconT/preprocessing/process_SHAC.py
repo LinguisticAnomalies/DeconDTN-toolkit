@@ -104,10 +104,12 @@ def getBinaryLabel(pt_event_attribute):
 
 def getPatientLabel(base_dir, file_group):
     events = ["Drug", "Alcohol", "Tobacco"]
-    pt_event_attribute = runEventRetriever(base_dir=base_dir, file_group=file_group)
+    pt_event_attribute = runEventRetriever(
+        base_dir=base_dir, file_group=file_group)
     pt_event_BLabel = getBinaryLabel(pt_event_attribute=pt_event_attribute)
 
-    df = pd.DataFrame(pt_event_BLabel).T.reset_index().rename(columns={"index": "id"})
+    df = pd.DataFrame(pt_event_BLabel).T.reset_index().rename(
+        columns={"index": "id"})
 
     df["SubstanceAgg"] = df[events].sum(axis=1).astype(bool)
 
@@ -145,7 +147,8 @@ def load_SHAC(
             list_txt.append(f.read().replace("\n", " "))
 
     df_txt = pd.DataFrame(
-        {"id": [os.path.basename(i).split(".")[0] for i in txt_files], "text": list_txt}
+        {"id": [os.path.basename(i).split(".")[0]
+                for i in txt_files], "text": list_txt}
     )
 
     # merge annotation and text
@@ -166,9 +169,12 @@ def load_process_SHAC(
     assert replaceNA is not None
 
     if replaceNA == "all":
-        df = df.replace(
-            np.NaN, False
-        )  # replace NaN in status with False. NOTE: this is an assumption!
+        # replace NaN in status with False. NOTE: this is an assumption!
+        df.Alcohol = df.Alcohol.astype(bool).fillna(False)
+        # replace NaN in status with False. NOTE: this is an assumption!
+        df.Tobacco = df.Tobacco.astype(bool).fillna(False)
+        # replace NaN in status with False. NOTE: this is an assumption!
+        df.Drug = df.Drug.astype(bool).fillna(False)
     else:
         sys.exit(f"Unsupported replaceNA value: {replaceNA}")
 

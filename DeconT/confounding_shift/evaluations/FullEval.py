@@ -36,7 +36,8 @@ class FullEval:
         self.z_Categories = z_Categories
 
         alpha_test_ls = np.concatenate(
-            [np.float_power(10, np.linspace(start=-2, stop=2, num=40)), [0.2, 1, 5]]
+            [np.float_power(10, np.linspace(
+                start=-2, stop=2, num=40)), [0.2, 1, 5]]
         )
 
         valid_full_settings = []
@@ -59,7 +60,8 @@ class FullEval:
 
             if number_setting is not None:
                 if np.all(
-                    [number_setting[k] >= 10 for k in list(number_setting.keys())[:-1]]
+                    [number_setting[k] >= 10 for k in list(
+                        number_setting.keys())[:-1]]
                 ):
                     valid_full_settings.append(number_setting)
 
@@ -133,7 +135,8 @@ class FullEval:
 
             n_test = len(y_test)
 
-            y_probs_auprc_weightsEdited = dfs["test"][["ycat_0", "ycat_1"]].values
+            y_probs_auprc_weightsEdited = dfs["test"][[
+                "ycat_0", "ycat_1"]].values
 
             ret = c
 
