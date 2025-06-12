@@ -390,8 +390,8 @@ def create_joint_split(
     z1_train, z1_test = process_group(z1_df, 'z1')
 
     return {
-        'train': pd.concat([z0_train, z1_train]).sample(frac=1, random_state=seed).reset_index(drop=True),
-        'test': pd.concat([z0_test, z1_test]).sample(frac=1, random_state=seed).reset_index(drop=True),
+        'train': pd.concat([z0_train, z1_train]).sample(frac=1, random_state=seed),
+        'test': pd.concat([z0_test, z1_test]).sample(frac=1, random_state=seed),
         'settings': setting
     }
 

@@ -1,16 +1,6 @@
-# DeconDTN-toolkit
+# DeconDTN-Toolkit
 
-The codebase structrue of this toolkit can be laid out similarly to [AIF 360](https://github.com/Trusted-AI/AIF360/tree/main) here. 
-
-The skeleton of the repo can be:
-```
-├── algorithms
-│   ├── dist_adjust
-│   ├── hidden_state
-│   ├── model_spec
-│   └── statistical
-├── preprocessing
-└── evaluations
+This toolkit is developed for researchers working on addressing confounding effects in text classification problems. 
 
 ```
 

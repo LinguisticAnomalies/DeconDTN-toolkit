@@ -1,11 +1,8 @@
-from .process_HateSpeech import load_HateSpeech_dynGen
-from .process_HateSpeech import load_HateSpeech_wsf
-from .process_CD import load_cd
-from .process_SHAC import load_process_SHAC
+from .process_data import load_data
+from .data_generator import cf_train_test_split, cf_split_fixed_train
 
 __all__ = [
-    "load_HateSpeech_dynGen",
-    "load_HateSpeech_wsf",
-    "load_cd",
-    "load_process_SHAC",
+    "load_data",
+    "cf_train_test_split",
+    "cf_split_fixed_train",
 ]

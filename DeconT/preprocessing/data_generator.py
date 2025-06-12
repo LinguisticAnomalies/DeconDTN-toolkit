@@ -16,11 +16,11 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Union
 from .utils import (
     generate_experiment_configurations, 
-    load_data, 
     create_joint_split,
     calc_conditional_prob,
     print_pretty_table
 )
+from .process_data import load_data
 
 logger = logging.getLogger(__name__)
 
@@ -103,16 +103,6 @@ class CfDataGenerator:
         p_z1_test = calc_conditional_prob(test_df, 1)
         p_z0_test = calc_conditional_prob(test_df, 0)
 
-        # Calculate number of samples
-        n_z1_train_pos = len(train_df[(train_df['confounder'] == 1) & (train_df['target'] == 1)])
-        n_z0_train_pos = len(train_df[(train_df['confounder'] == 0) & (train_df['target'] == 1)])
-        n_z1_test_pos = len(test_df[(test_df['confounder'] == 1) & (test_df['target'] == 1)])
-        n_z0_test_pos = len(test_df[(test_df['confounder'] == 0) & (test_df['target'] == 1)])
-
-        # total train and test samples
-        n_train = len(train_df)
-        n_test = len(test_df)
-
 
         if not (np.isclose(p_z1_train, self.config.p_pos_train_z1, atol=tol, rtol=tol) and
                 np.isclose(p_z0_train, self.config.p_pos_train_z0, atol=tol, rtol=tol) and
@@ -179,7 +169,7 @@ def cf_train_test_split(
 
         return train_df, val_df, test_df
     
-    train_df, test_df  = generator.datasets["train"], generator.datasets["test"]
+    train_df, test_df = generator.datasets["train"], generator.datasets["test"]
     
     if verbose:
         print_pretty_table(train_df=train_df, test_df=test_df)
