@@ -1,45 +1,36 @@
-from DeconT.confounding_shift.utils import create_mix
-from DeconT.preprocessing import load_HateSpeech_dynGen, load_HateSpeech_wsf
-from DeconT.preprocessing import load_cd
-
-import pandas as pd
+import sys
+import itertools
+from tqdm.auto import tqdm
+import pathlib
 import numpy as np
-import os
+import pandas as pd
+from sklearn.metrics import average_precision_score
 
 import datasets
-from DeconT.confounding_shift.algorithms.hidden_state import RoBERTaModel
-
-
-
-######## To Predict Target
-#### Load & Process Data
-df_dynGen = load_HateSpeech_dynGen(
-    file="../test/data/HateSpeech/Dynamically Generated Hate Dataset v0.2.3.csv",
+from contextlib import nullcontext
+import torch
+from torch import nn
+from transformers import (
+    Trainer,
+    TrainingArguments,
+    AutoTokenizer,
+    AutoModelForSequenceClassification,
+    TrainerCallback,
+    default_data_collator,
 )
 
-df_wsf = load_HateSpeech_wsf(
-    file="../test/data/HateSpeech/hate-speech-dataset/all_files/",
-    annotation_file="../test/data/HateSpeech/hate-speech-dataset/annotations_metadata.csv",
-)
 
-label = "label"
-df_split_label = "label_binary" if args.toPredict == "Target" else "target_binary"
+sys.path.append("../src")
+sys.path.append("../config")
 
-df0 = df_dynGen
-df1 = df_wsf
+from DeconT.confounding_shift.utils import create_mix
+from DeconT.confounding_shift.algorithms.hidden_state import load_data, get_output_dir, train_config, datasets_loader
 
 
-#### Specify Data Specs
-label_main_binary = "label_binary"
-z_category = ["dynGen", "wsf"]
-y_Categories = [0, 1]
-txt_col = "text"
-domain_col = "dfSource"
-
-ssid_col = "ssid"
-
-
-#### Specify Training Specs
+## Predict General Config
+model_name = "roberta-base"
+mntdir = "/mnt_data/"
+dataset = "HateSpeech"
 c = {
     "n_train": 800,
     "n_test": 200,
@@ -69,55 +60,25 @@ c = {
 }
 
 
-dfs = create_mix(
-    df0=df0,
-    df1=df1,
-    target=df_split_label,
-    setting=c,
-    sample=False,
-    # seed=random.randint(0,1000),
-    seed=222,
+####### Predict Target
+toPredict = "Target"
+df0, df1, df_split_label, label2id, id2label, dataset_config = load_data(
+    dataset="dataset", toPredict=toPredict, reverseLabel=False, mntdir=mntdir
 )
 
-
-
-##### Dataset Loader and Tokenizer
-def preprocess_function(examples):
-    # tokenize
-    ret = model.tokenizer(
-        examples[txt_col],
-        return_tensors="pt",
-        max_length=model.globalconfig.max_seq_length,
-        padding="max_length",
-        truncation=True,
-    ).to(model.globalconfig.device)
-
-    return ret
-
-
-def datasets_loader(df):
-    # from pandas df to Dataset & tokenize
-    ret_datasets = datasets.Dataset.from_pandas(
-        df[[txt_col, "dfSource", "label_binary"]]
-        .rename(columns={"label_binary": "label"})
-        .reset_index(drop=True)
-    )
-    ret_tokenized = ret_datasets.map(preprocess_function, batched=True)
-
-    return ret_tokenized
-
-
-##### Experiment - ONLY One Setting
-
-model = RoBERTaModel(
-    model_name="roberta-base",
-    y_Categories=y_Categories,
-    toPredict="Target",
-    batchSize=4,
-    device="cuda",
-    random_seed=222,
+globalconfig = train_config()
+globalconfig.output_dir = get_output_dir(
+    model_name,
+    mntdir,
+    dataset,
+    toPredict=toPredict,
+    reverseLabel=False,
+    nTest=200,
+    CombinationIdx=566,
 )
 
+print("Balanced? Check setting....")
+print(c)
 dfs = create_mix(
     df0=df0,
     df1=df1,
@@ -132,16 +93,73 @@ tokenized_train = datasets_loader(dfs["train"])
 tokenized_test = datasets_loader(dfs["test"])
 
 
-model.train(
-    tokenized_train=tokenized_train,
-    tokenized_test=tokenized_test,
-    outputdir="../test/output/Results/TaskVector/HateSpeech/RoBERTa/",
-    save_model=True,
+## Initialize model
+torch.manual_seed(222)
+torch.cuda.manual_seed(222)
+torch.cuda.manual_seed_all(222)
+
+model = AutoModelForSequenceClassification.from_pretrained(
+    globalconfig.model_name,
+    num_labels=len(id2label),
+    id2label=id2label,
+    label2id=label2id,
+    use_safetensors=False,
 )
 
 
+model.train()
 
 
+config = {
+    "learning_rate": globalconfig.lr,
+    "num_train_epochs": globalconfig.num_train_epochs,
+    "gradient_accumulation_steps": 2,
+    "per_device_train_batch_size": globalconfig.per_device_train_batch_size,
+    "per_device_eval_batch_size": globalconfig.per_device_eval_batch_size,
+    "gradient_checkpointing": False,
+    "warmup_ratio": globalconfig.warmup_ratio,
+}
 
 
-####### To Predict Source
+# Define training args
+training_args = TrainingArguments(
+    output_dir=globalconfig.output_dir,
+    overwrite_output_dir=True,
+    logging_dir=f"{globalconfig.output_dir}/logs",
+    logging_strategy="steps",
+    logging_steps=10,
+    save_strategy="no",
+    optim="adamw_torch",
+    max_steps=-1,
+    **{k: v for k, v in config.items()},
+)
+
+trainer = Trainer(
+    model=model,
+    args=training_args,
+    train_dataset=tokenized_train,
+    eval_dataset=tokenized_test,
+    data_collator=default_data_collator,
+    tokenizer=tokenizer,
+    compute_metrics=compute_metrics_twoLevels,
+    callbacks=[profiler_callback] if enable_profiler else [],
+)
+
+# Start training
+ret_train = trainer.train()
+ret_eval = trainer.evaluate()
+
+# save metrics
+ret = c
+ret.update(ret_eval)
+ret.update(ret_train.metrics)
+trainer.save_metrics(split="all", metrics=ret)
+
+ret_code = 1
+
+model.save_pretrained(globalconfig.output_dir)
+
+####### Predict Source
+
+
+####### Predict Reverse Source
