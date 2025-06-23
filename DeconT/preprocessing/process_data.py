@@ -12,32 +12,32 @@ def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
     """
     Load the data from the data_name.
     """
-    if data_name == 'cd':
-        r56_path = pathlib.Path(__file__).parent.parent / "data" / "r56.csv"
-        avh_path = pathlib.Path(__file__).parent.parent / "data" / "avh.csv"
-        df_avh = load_avh(
-        distortions=None,
-        data_path=avh_path,
-        use_context=False,
-        combineLabel=False,
-        n_context_previous=None,
-        )
+    # if data_name == 'cd':
+    #     r56_path = pathlib.Path(__file__).parent.parent / "example_data" / "r56.csv"
+    #     avh_path = pathlib.Path(__file__).parent.parent / "example_data" / "avh.csv"
+    #     df_avh = load_avh(
+    #     distortions=None,
+    #     data_path=avh_path,
+    #     use_context=False,
+    #     combineLabel=False,
+    #     n_context_previous=None,
+    #     )
 
-        df_r56 = load_r56(data_path=r56_path, distortions=None)
-        df_r56.rename(columns={"Text": "text"}, inplace=True)
-        df_r56 = df_r56[~df_r56["text"].isna()].reset_index(drop=True)
-        df_avh = df_avh[~df_avh["text"].isna()].reset_index(drop=True)
+    #     df_r56 = load_r56(data_path=r56_path, distortions=None)
+    #     df_r56.rename(columns={"Text": "text"}, inplace=True)
+    #     df_r56 = df_r56[~df_r56["text"].isna()].reset_index(drop=True)
+    #     df_avh = df_avh[~df_avh["text"].isna()].reset_index(drop=True)
 
-        df_avh["label"] = df_avh["AD"].astype(int)
-        df_avh["source"] = "avh"
+    #     df_avh["label"] = df_avh["AD"].astype(int)
+    #     df_avh["source"] = "avh"
 
-        df_r56["label"] = df_r56["AD"].astype(int)
-        df_r56["source"] = "r56"
+    #     df_r56["label"] = df_r56["AD"].astype(int)
+    #     df_r56["source"] = "r56"
 
-        return (df_avh, df_r56), 'label', 'source'
+    #     return (df_avh, df_r56), 'label', 'source'
     
-    elif data_name == 'pitts':
-        pitts_path = pathlib.Path(__file__).parent.parent / "data" / "processed_pitts_last.csv"
+    if data_name == 'pitts':
+        pitts_path = pathlib.Path(__file__).parent.parent / "example_data" / "processed_pitts_last.csv"
         df_pitts = pd.read_csv(pitts_path)
         gender_map = {'female': 1, 'male': 0} # code female as 1
         df_pitts['gender'] = df_pitts['gender'].replace(gender_map)
@@ -48,7 +48,7 @@ def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
         return (df_pitts_male, df_pitts_female), 'label', 'gender'
 
     elif data_name == 'shac':
-        shac_dir = pathlib.Path(__file__).parent.parent / "data" 
+        shac_dir = pathlib.Path(__file__).parent.parent / "example_data" 
         df = load_SHAC(base_dir=shac_dir)
 
  
@@ -62,7 +62,7 @@ def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
         return (df_uw, df_mimic), 'label', 'location'
     
     elif data_name == 'hate_speech':
-        hate_speech_dir= pathlib.Path(__file__).parent.parent / "data" / "hate_speech"
+        hate_speech_dir= pathlib.Path(__file__).parent.parent / "example_data" / "hate_speech"
         df_dynGen = load_HateSpeech_dynGen(
             file=hate_speech_dir / "hate_speech_dynGen.csv",
         )

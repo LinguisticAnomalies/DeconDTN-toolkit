@@ -121,16 +121,20 @@ def calculate_sample_requirements(
     z1_test = round(test_size * params.marginal_z_prob)
     z0_test = test_size - z1_test
 
+    z0_pos_train = round(z0_train * params.train_pos_prob_z0)
+    z1_pos_train = round(z1_train * params.train_pos_prob_z1)
+    z0_pos_test = round(z0_test * params.test_pos_prob_z0)
+    z1_pos_test = round(z1_test * params.test_pos_prob_z1)
     # Calculate positive/negative counts for each group
     counts = {
-        'z0_pos_train': round(z0_train * params.train_pos_prob_z0),
-        'z0_neg_train': z0_train - round(z0_train * params.train_pos_prob_z0),
-        'z1_pos_train': round(z1_train * params.train_pos_prob_z1),
-        'z1_neg_train': z1_train - round(z1_train * params.train_pos_prob_z1),
-        'z0_pos_test': round(z0_test * params.test_pos_prob_z0),
-        'z0_neg_test': z0_test - round(z0_test * params.test_pos_prob_z0),
-        'z1_pos_test': round(z1_test * params.test_pos_prob_z1),
-        'z1_neg_test': z1_test - round(z1_test * params.test_pos_prob_z1),
+        'z0_pos_train': z0_pos_train,
+        'z0_neg_train': z0_train - z0_pos_train,
+        'z1_pos_train': z1_pos_train,
+        'z1_neg_train': z1_train - z1_pos_train,
+        'z0_pos_test': z0_pos_test,
+        'z0_neg_test': z0_test - z0_pos_test,
+        'z1_pos_test': z1_pos_test,
+        'z1_neg_test': z1_test - z1_pos_test,
     }
 
     if any(v < min_samples for v in counts.values()):
@@ -184,37 +188,6 @@ def generate_experiment_configurations(
 
 
 
-
-def load_data(data_name: str = 'pitts') -> Tuple[pd.DataFrame, pd.DataFrame]:
-    if data_name == 'pitts':
-        df_pitts = pd.read_csv(data_dir/"processed_pitts_last.csv")
-        gender_map = {'female': 1, 'male': 0} # code female as 1
-        df_pitts['gender'] = df_pitts['gender'].replace(gender_map)
-        # split original dataset into two
-        df_pitts_male = df_pitts.query("gender==0").reset_index(drop=True)
-        df_pitts_female = df_pitts.query("gender==1").reset_index(drop=True)
-        
-        return (df_pitts_male, df_pitts_female), 'label', 'gender'
-
-    
-    elif data_name == 'wls':
-        df_wls = pd.read_csv(data_dir/"processed_wls.csv", index_col = 0)
-
-        # split original dataset into two
-        df_wls_male = df_wls[df_wls['gender']==0]
-        df_wls_female = df_wls[df_wls['gender']==1]
-    
-        return (df_wls_male, df_wls_female), 'label', 'gender'
-    
-    elif data_name == 'ccc':
-        df_ccc = pd.read_csv(data_dir/"processed_ccc.csv", index_col = 0)
-
-        # split original dataset into two
-        df_ccc_male = df_ccc[df_ccc['gender']==0]
-        df_ccc_female = df_ccc[df_ccc['gender']==1]
-
-        return (df_ccc_male, df_ccc_female), 'label', 'gender'
-    
 
 def id_aware_split(
         df: pd.DataFrame,

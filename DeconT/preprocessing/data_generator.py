@@ -118,6 +118,13 @@ class CfDataGenerator:
         self.datasets["test"].to_csv(save_dir / "test.csv", index=False)
         logger.info(f"Datasets saved to {save_dir}")
 
+    def _get_alpha_bounds(self) -> None:
+        """Get alpha bounds for the test set"""
+        prior_y = self.config.p_pos_train_z0 * self.config.mix_probs_z1 + self.config.p_pos_train_z0 * (1 - self.config.mix_probs_z1)
+        prior_z = self.config.mix_probs_z1
+        alpha_min = max(0, (prior_y + prior_z - 1 ) / prior_z) 
+        alpha_max = (1 - prior_z) / (prior_y - prior_z) if prior_y > prior_z else 10 # set to 10 if prior_y < prior_z
+        return alpha_min, alpha_max
 
 
 def cf_train_test_split(
@@ -182,9 +189,11 @@ def cf_split_fixed_train(
         data_name: str,
         train_pos_z0: float,
         train_pos_z1: float,
-        alpha_test: Union[float, List[float]],
+        alpha_test: Optional[Union[float, List[float]]],
         test_size: int,
+        train_size: Optional[int] = None,
         pz: float = 0.5,
+        num_test_alphas: Optional[int] = 10,
         min_samples: int = 10,
         random_state: int = 2025,
         validation_size: Optional[int] = None,
@@ -205,6 +214,11 @@ def cf_split_fixed_train(
     generator.generate_dataset()
     train_data =  generator.datasets["train"]
     remaining_data = generator.datasets["test"]
+
+
+    if alpha_test is None:
+        alpha_min, alpha_max = generator._get_alpha_bounds()
+        alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas)
 
     if not isinstance(alpha_test, list):
         alpha_test = [alpha_test]
