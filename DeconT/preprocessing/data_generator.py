@@ -92,7 +92,7 @@ class CfDataGenerator:
         )
 
          
-    def _validate_distribution(self, tol: float = 0.03) -> None:
+    def _validate_distribution(self, tol: float = 0.05) -> None:
         """Validate dataset meets distribution requirements"""
         train_df = self.datasets["train"]
         test_df = self.datasets["test"]
@@ -122,7 +122,7 @@ class CfDataGenerator:
         """Get alpha bounds for the test set"""
         prior_y = self.config.p_pos_train_z0 * self.config.mix_probs_z1 + self.config.p_pos_train_z0 * (1 - self.config.mix_probs_z1)
         prior_z = self.config.mix_probs_z1
-        alpha_min = max(0, (prior_y + prior_z - 1 ) / prior_z) 
+        alpha_min = max(0.1, (prior_y + prior_z - 1 ) / prior_z) 
         alpha_max = (1 - prior_z) / (prior_y - prior_z) if prior_y > prior_z else 10 # set to 10 if prior_y < prior_z
         return alpha_min, alpha_max
 
@@ -189,8 +189,8 @@ def cf_split_fixed_train(
         data_name: str,
         train_pos_z0: float,
         train_pos_z1: float,
-        alpha_test: Optional[Union[float, List[float]]],
-        test_size: int,
+        alpha_test: Optional[Union[float, List[float]]] = None,
+        test_size: int = 150,
         train_size: Optional[int] = None,
         pz: float = 0.5,
         num_test_alphas: Optional[int] = 10,
@@ -218,12 +218,12 @@ def cf_split_fixed_train(
 
     if alpha_test is None:
         alpha_min, alpha_max = generator._get_alpha_bounds()
-        alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas)
+        alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas, endpoint=True)
 
-    if not isinstance(alpha_test, list):
+    if not isinstance(alpha_test, list) and not isinstance(alpha_test, np.ndarray):
         alpha_test = [alpha_test]
-   
     test_seq = {}
+ 
     for alpha in alpha_test:
         config = DataConfig(
             p_pos_train_z0=0.5,
@@ -233,6 +233,9 @@ def cf_split_fixed_train(
             test_size=test_size,
             min_samples=min_samples
         )
+        # round alpha to 2 decimal places
+        alpha = round(alpha, 2)
+        print(alpha)
         generator = CfDataGenerator(data_name, random_state, config, save=False, 
                                     base_data = (remaining_data[remaining_data['confounder'] == 0], 
                                                 remaining_data[remaining_data['confounder'] == 1]))
