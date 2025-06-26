@@ -28,10 +28,10 @@ logger = logging.getLogger(__name__)
 class DataConfig:
     p_pos_train_z0: Union[float, List[float]]
     p_pos_train_z1: Union[float, List[float]]
-    alpha_test: Union[float, List[float]]
+    alpha_test: Optional[Union[float, List[float]]] = None
     mix_probs_z1: Union[float, List[float]] = (0.5,)
-    test_size: int = 150
-    min_samples: int = 10
+    test_size:  Optional[int] = 150
+    min_samples: Optional[int] = 10
 
 class CfDataGenerator:
     """Handles dataset creation with controlled confounding effects"""
@@ -212,7 +212,7 @@ def cf_split_fixed_train(
     )
     generator = CfDataGenerator(data_name, random_state, config, save=False)
     generator.generate_dataset()
-    train_data =  generator.datasets["train"]
+    train_data =  generator.datasets["train"].reset_index(drop=True)
     remaining_data = generator.datasets["test"]
 
 
@@ -235,7 +235,6 @@ def cf_split_fixed_train(
         )
         # round alpha to 2 decimal places
         alpha = round(alpha, 2)
-        print(alpha)
         generator = CfDataGenerator(data_name, random_state, config, save=False, 
                                     base_data = (remaining_data[remaining_data['confounder'] == 0], 
                                                 remaining_data[remaining_data['confounder'] == 1]))
@@ -256,7 +255,7 @@ def cf_split_fixed_train(
         val_generator = CfDataGenerator(data_name, random_state, val_config, 
                                         save=False, base_data=(train_data[train_data['confounder'] == 0], train_data[train_data['confounder'] == 1]))
         val_generator.generate_dataset()
-        val_df = val_generator.datasets["test"]
+        val_df = val_generator.datasets["test"].reset_index(drop=True)
 
         if verbose:
             for key, val in test_seq.items():
