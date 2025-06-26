@@ -144,13 +144,13 @@ class BackDoorAdjust:
                 self.p_z.append(
                     sum(train_df[self.domain_col] == i) / len(train_df)
             )
-    def _fit(self, text: str):
+    def _fit(self, text: pd.Series):
         if self.transform == "Sentence-BERT":
             return self.vectorizer.encode(text)
         elif self.transform == "binaryUnigram":
             return self.vectorizer.fit_transform(text).toarray()
     
-    def _transform(self, text: str):
+    def _transform(self, text: pd.Series):
         if self.transform == "Sentence-BERT":
             return self.vectorizer.encode(text)
         elif self.transform == "binaryUnigram":

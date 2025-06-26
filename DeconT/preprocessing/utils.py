@@ -332,7 +332,7 @@ def create_joint_split(
     np.random.seed(seed)
     # pd.util.hash_pandas_object = pd.util.hash_pandas_object  # Fix for pandas 2.0+
 
-    def process_group(df_group: pd.DataFrame, prefix: str) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    def process_group(df_group: pd.DataFrame, prefix: str, id_col: str='id') -> Tuple[pd.DataFrame, pd.DataFrame]:
         pos_df = df_group[df_group[target_col] == 1]
         neg_df = df_group[df_group[target_col] == 0]
         pos_train, pos_test = id_aware_split(
@@ -340,7 +340,8 @@ def create_joint_split(
             n_train = getattr(setting, f'{prefix}_pos_train'),
             n_test  = getattr(setting, f'{prefix}_pos_test'),
             sample=sample,
-            seed=seed
+            seed=seed,
+            id_col=id_col
         )
         
         neg_train, neg_test = id_aware_split(

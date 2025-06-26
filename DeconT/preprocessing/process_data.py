@@ -12,29 +12,6 @@ def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
     """
     Load the data from the data_name.
     """
-    # if data_name == 'cd':
-    #     r56_path = pathlib.Path(__file__).parent.parent / "example_data" / "r56.csv"
-    #     avh_path = pathlib.Path(__file__).parent.parent / "example_data" / "avh.csv"
-    #     df_avh = load_avh(
-    #     distortions=None,
-    #     data_path=avh_path,
-    #     use_context=False,
-    #     combineLabel=False,
-    #     n_context_previous=None,
-    #     )
-
-    #     df_r56 = load_r56(data_path=r56_path, distortions=None)
-    #     df_r56.rename(columns={"Text": "text"}, inplace=True)
-    #     df_r56 = df_r56[~df_r56["text"].isna()].reset_index(drop=True)
-    #     df_avh = df_avh[~df_avh["text"].isna()].reset_index(drop=True)
-
-    #     df_avh["label"] = df_avh["AD"].astype(int)
-    #     df_avh["source"] = "avh"
-
-    #     df_r56["label"] = df_r56["AD"].astype(int)
-    #     df_r56["source"] = "r56"
-
-    #     return (df_avh, df_r56), 'label', 'source'
     
     if data_name == 'pitts':
         pitts_path = pathlib.Path(__file__).parent.parent / "example_data" / "processed_pitts_last.csv"
@@ -48,16 +25,14 @@ def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
         return (df_pitts_male, df_pitts_female), 'label', 'gender'
 
     elif data_name == 'shac':
-        shac_dir = pathlib.Path(__file__).parent.parent / "example_data" 
-        df = load_SHAC(base_dir=shac_dir)
-
- 
-        df = df.replace(
-            np.NaN, False
-        )  # replace NaN in status with False. NOTE: this is an assumption!
-
-        df_uw = df.query("location=='uw'").reset_index(drop=True)
-        df_mimic = df.query("location=='mimic'").reset_index(drop=True)
+        shac_path = pathlib.Path(__file__).parent.parent / "example_data" / "processed_SHAC.csv" 
+        df_shac = pd.read_csv(shac_path)
+        location_map = {'uw': 0, 'mimic': 1}
+        df_shac['location'] = df_shac["location"].replace(location_map)
+        df_shac['label'] = df_shac['Drug'].astype(int)
+        df_shac = df_shac[['text', 'label', 'location', 'id']]
+        df_uw = df_shac.query("location==0").reset_index(drop=True)
+        df_mimic = df_shac.query("location==1").reset_index(drop=True)
         
         return (df_uw, df_mimic), 'label', 'location'
     

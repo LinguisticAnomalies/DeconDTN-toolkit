@@ -11,69 +11,11 @@ For a full example on the recommended pipeline (currently using the Backdoor Adj
 
 # Dataset
 - HateSpeech (public)
-- Pittsburg
+- Pittsburg (upon request)
 
-
-## Hate Speech
-Get data from:
-
-```bash
-## DynGen
-mkdir -p test/data/HateSpeech
-cd test/data/HateSpeech
-
-wget https://raw.githubusercontent.com/bvidgen/Dynamically-Generated-Hate-Speech-Dataset/refs/heads/main/Dynamically%20Generated%20Hate%20Dataset%20v0.2.3.csv
-
-
-## WSF
-mkdir -p test/data/HateSpeech
-cd test/data/HateSpeech
-git clone https://github.com/Vicomtech/hate-speech-dataset.git
-```
-
-
-Load and Process:
-
-```python
-from DeconT.preprocessing import load_HateSpeech_dynGen, load_HateSpeech_wsf
-
-df_dynGen = load_HateSpeech_dynGen(
-    file="../test/data/HateSpeech/Dynamically Generated Hate Dataset v0.2.3.csv",
-)
-
-df_wsf = load_HateSpeech_wsf(
-    file="../test/data/HateSpeech/hate-speech-dataset/all_files/",
-    annotation_file="../test/data/HateSpeech/hate-speech-dataset/annotations_metadata.csv",
-)
-```
-
-
-## CD
-
-```python
-df_all = load_cd(
-    data_path_avh="processed_path_EXAMPLE/avh/corpus.csv",
-    data_path_r56="processed_path_EXAMPLE/r56/corpus.csv",
-)df_avh = df_all["avh"]
-df_r56 = df_all["r56"]
-```
-
-
-## SHAC
-
-```python
-
-df_shac = load_process_SHAC(replaceNA="all")
-df_shac["label_binary"] = df_shac.apply(lambda x: 1 if x[label] else 0, axis=1)
-df_shac["dfSource"] = df_shac[domain_col]
-
-df_shac_uw = df_shac.query("location == 'uw'").reset_index(drop=True)
-df_shac_mimic = df_shac.query("location == 'mimic'").reset_index(drop=True)
-
-```
 
 # Preprocessing
-
+If test_alphas is not provided in `cf_split_fixed_train`, the function generates a sequence of test alphas automatically.
 ```python
 from src.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
 
@@ -131,36 +73,30 @@ train_df, test_series = cf_split_fixed_train(
 # +----------+-----------------+-----------------+------------------+
 ```
 
-
-
-# Algorithms
-Install
-
-```bash
-pip install ./
-```
-
-We aim to include the following debias algorithms in this toolkit:
-## Statistical 
-- Backdoor adjustment
+# Run the model
 ```python
-from DeconT.confounding_shift.algorithms.statistical import RegressionModel
+model = BackDoorAdjust(
+    label="target",
+    domain_col="confounder",
+    txt_col="text",
+    transform="binaryUnigram",
+)
 
-
+model.train_and_debias(train_df, backdoor=True)
 ```
 
-## Distributional adjustment
-- Oversampling
-- Assorted data augmentation techniques
-## Modify loss function / architecture
-- Gradient reversal
-- MMD
-- GDRO
-- ConGater
-- ModDiffy
-## Modify hidden states
-- Confounder filtering
-- Task vectors
+# Evaluation
+```python
+evaluator = ShiftEval(
+    model = model,
+    label_col="target",
+    confounder_col="confounder"
+)
+
+# INFO:DeconT.evaluation.shift_eval:input test_set is a dictionary of dataframes, using full estimation
+# {'alpha_test=0.25': {'auprc': 0.5, 'auroc': 0.5, 'precision': 0.5, 'recall': 0.41333333333333333, 'f1': 0.45255474452554745, 'slope': 0.7212954030697984, 'pos_rate_diff': 5.551115123125783e-17, 'fpr_diff': 0.05833333333333335}, 'alpha_test=0.5': {'auprc': 0.49999999999999994, 'auroc': 0.5, 'precision': 0.5, 'recall': 0.43333333333333335, 'f1': 0.4642857142857143, 'slope': 0.7200453969991553, 'pos_rate_diff': 1.1102230246251565e-16, 'fpr_diff': 0.04999999999999999}}
+
+```
 
 
 
