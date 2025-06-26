@@ -2,7 +2,6 @@
 
 This toolkit is developed for researchers working on addressing confounding effects in text classification problems. 
 
-```
 
 
 # Example
@@ -15,8 +14,6 @@ For a full example on the recommended pipeline (currently using the Backdoor Adj
 
 
 # Preprocessing
-
-If test_alphas is not provided in `cf_split_fixed_train`, the function generates a sequence of test alphas automatically.
 
 ```python
 from src.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
@@ -42,6 +39,7 @@ train_df, test_df = cf_train_test_split(
 # |    Test    |    0.80 (60)    |    0.20 (15)    |       150        |
 # +------------+-----------------+-----------------+------------------+
 ```
+If test_alphas is not provided in `cf_split_fixed_train`, the function generates a sequence of test alphas automatically.
 
 ```python
 train_df, test_series = cf_split_fixed_train(
