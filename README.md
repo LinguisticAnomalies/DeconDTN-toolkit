@@ -3,14 +3,10 @@
 This toolkit is developed for researchers working on addressing confounding effects in text classification problems. 
 
 
-
-# Example
-For a full example on the recommended pipeline (currently using the Backdoor Adjusting), refer to the `examples`.
-
-
 # Dataset
 - HateSpeech (public)
 - Pittsburg (upon request)
+- SHAC (upon request)
 
 
 # Preprocessing
