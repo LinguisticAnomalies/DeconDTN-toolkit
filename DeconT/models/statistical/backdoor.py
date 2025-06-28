@@ -107,11 +107,12 @@ class BackDoorAdjust:
 
         x_transform_train = self._fit(train_df[self.txt_col])
         y_train = train_df[self.label]
-
+        # check each column has at least one non-zero value
         confounders_train = (
             pd.get_dummies(
                 pd.Categorical(
-                    train_df[self.domain_col], categories=train_df[self.domain_col].unique()
+                    train_df[self.domain_col], 
+                    categories=train_df[self.domain_col].unique()
                 ),
                 prefix="confounder",
             )
@@ -127,13 +128,11 @@ class BackDoorAdjust:
         )
 
         # for training set: add confounder as dummy variables
-        if issparse(x_transform_train):
-            x_embeddings_confound_train = hstack([x_transform_train, confounders_train.values])
-        else:
-            x_embeddings_confound_train = np.concatenate(
+    
+        x_embeddings_confound_train = np.concatenate(
                 [x_transform_train, confounders_train.values], axis=1
             )
-
+        
         # fit the training data, add confounding dummy variables as predictors
         self.model.fit(X=x_embeddings_confound_train, y=y_train)
         

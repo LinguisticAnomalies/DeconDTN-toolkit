@@ -296,7 +296,7 @@ def _sample_to_size(
     # Sample with replacement if needed
     n_samples = target_size - len(df)
     extra = df.sample(n=n_samples, replace=True, random_state=random_state)
-    return pd.concat([df, extra], ignore_index=True) 
+    return pd.concat([df, extra], ignore_index=False) 
 
 def check_mutual_exclusive(train_df: pd.DataFrame, test_df: pd.DataFrame, id_col: str = "id") -> None:
     """Check if IDs are mutually exclusive in train and test sets"""
@@ -330,8 +330,8 @@ def create_joint_split(
         Dictionary with 'train' and 'test' DataFrames
     """
     np.random.seed(seed)
-    # pd.util.hash_pandas_object = pd.util.hash_pandas_object  # Fix for pandas 2.0+
 
+    # pd.util.hash_pandas_object = pd.util.hash_pandas_object  # Fix for pandas 2.0+
     def process_group(df_group: pd.DataFrame, prefix: str, id_col: str='id') -> Tuple[pd.DataFrame, pd.DataFrame]:
         pos_df = df_group[df_group[target_col] == 1]
         neg_df = df_group[df_group[target_col] == 0]
@@ -362,7 +362,7 @@ def create_joint_split(
 
     z0_train, z0_test = process_group(z0_df, 'z0')
     z1_train, z1_test = process_group(z1_df, 'z1')
-
+ 
     return {
         'train': pd.concat([z0_train, z1_train]).sample(frac=1, random_state=seed),
         'test': pd.concat([z0_test, z1_test]).sample(frac=1, random_state=seed),

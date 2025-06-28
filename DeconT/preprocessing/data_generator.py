@@ -214,8 +214,7 @@ def cf_split_fixed_train(
     generator.generate_dataset()
     train_data =  generator.datasets["train"].reset_index(drop=True)
     remaining_data = generator.datasets["test"]
-
-
+    # print(remaining_data.index[remaining_data.index.duplicated()])
     if alpha_test is None:
         alpha_min, alpha_max = generator._get_alpha_bounds()
         alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas, endpoint=True)

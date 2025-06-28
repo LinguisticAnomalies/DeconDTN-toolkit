@@ -83,7 +83,7 @@ model = BackDoorAdjust(
     transform="binaryUnigram",
 )
 
-model.train_and_debias(train_df, backdoor=True)
+model.train_and_debias(train_df, backdoor=False)
 ```
 
 # Evaluation

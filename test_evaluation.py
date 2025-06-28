@@ -18,7 +18,7 @@ train_df, val_df, test_series = cf_split_fixed_train(
     data_name="shac",
     train_pos_z0=0.2,
     train_pos_z1=0.8,
-    alpha_test=[0.25, 0.50],
+    alpha_test=None,
     test_size=300,
     pz=0.5,
     random_state=2025,
@@ -34,7 +34,7 @@ evaluator = ShiftEval(
     label_col="target",
     confounder_col="confounder"
 )
-print(evaluator.eval(test_series))
+print(evaluator.eval(test_series, output_figs=True))
 
 
 
