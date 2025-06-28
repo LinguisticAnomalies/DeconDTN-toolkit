@@ -15,6 +15,8 @@ For a full example on the recommended pipeline (currently using the Backdoor Adj
 
 # Preprocessing
 
+Currently for generating different confounding shifts, you can input `shac` or `pitts` as `data_name` in the function, or provide your own dataset to the `base_data` field in the format `(df0, df1)`.
+
 ```python
 from src.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
 train_df, test_df = cf_train_test_split(

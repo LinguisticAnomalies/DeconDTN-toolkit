@@ -138,6 +138,7 @@ def cf_train_test_split(
     random_state: int = 2025,
     min_samples: int = 10,
     verbose: bool = True,
+    base_data: Optional[Tuple[pd.DataFrame, pd.DataFrame]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Split data into train and test sets"""
     config = DataConfig(
@@ -198,6 +199,7 @@ def cf_split_fixed_train(
         random_state: int = 2025,
         validation_size: Optional[int] = None,
         verbose: bool = True,
+        base_data: Optional[Tuple[pd.DataFrame, pd.DataFrame]] = None,
 ) -> pd.DataFrame:
     """This function is used to generate a fixed train set and 
     then generate test sets with different alpha_test values"""
@@ -210,7 +212,7 @@ def cf_split_fixed_train(
         test_size=test_size,
         min_samples=min_samples
     )
-    generator = CfDataGenerator(data_name, random_state, config, save=False)
+    generator = CfDataGenerator(data_name, random_state, config, save=False, base_data=base_data)
     generator.generate_dataset()
     train_data =  generator.datasets["train"].reset_index(drop=True)
     remaining_data = generator.datasets["test"]
