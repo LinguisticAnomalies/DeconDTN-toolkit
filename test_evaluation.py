@@ -16,8 +16,8 @@ model = BackDoorAdjust(
 
 train_df, val_df, test_series = cf_split_fixed_train(
     data_name="shac",
-    train_pos_z0=0.2,
-    train_pos_z1=0.8,
+    train_pos_z0=0.8,
+    train_pos_z1=0.2,
     alpha_test=None,
     test_size=300,
     pz=0.5,
