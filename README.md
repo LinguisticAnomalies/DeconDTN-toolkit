@@ -96,11 +96,7 @@ evaluator = ShiftEval(
     confounder_col="confounder"
 )
 
-print(evaluator.eval(test_series))
-
-
-# INFO:DeconT.evaluation.shift_eval:input test_set is a dictionary of dataframes, using full estimation
-# {'alpha_test=0.25': {'auprc': 0.5, 'auroc': 0.5, 'precision': 0.5, 'recall': 0.41333333333333333, 'f1': 0.45255474452554745, 'slope': 0.7212954030697984, 'pos_rate_diff': 5.551115123125783e-17, 'fpr_diff': 0.05833333333333335}, 'alpha_test=0.5': {'auprc': 0.49999999999999994, 'auroc': 0.5, 'precision': 0.5, 'recall': 0.43333333333333335, 'f1': 0.4642857142857143, 'slope': 0.7200453969991553, 'pos_rate_diff': 1.1102230246251565e-16, 'fpr_diff': 0.04999999999999999}}
+print(evaluator.eval(test_series, output_figs=True))
 
 ```
 
