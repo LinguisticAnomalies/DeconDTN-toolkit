@@ -22,7 +22,7 @@ Currently for generating different confounding shifts, you can input `shac` or `
 
 ```python
 from DeconT.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
-train_df, test_df = cf_train_test_split(
+train_df, eval_df, test_df = cf_train_test_split(
     data_name="pitts",
     train_pos_z0=0.2,
     train_pos_z1=0.8,
