@@ -14,8 +14,8 @@ This toolkit is developed for researchers working on addressing confounding effe
 Create a new Python environment, with Python >= 3.10
 Install requirements
 
-pip install -r requirements.txt
-pip install . 
+- pip install -r requirements.txt
+- pip install . 
 
 # Preprocessing
 
