@@ -21,7 +21,7 @@ Install requirements
 Currently for generating different confounding shifts, you can input `shac` or `pitts` as `data_name` in the function, or provide your own dataset to the `base_data` field in the format `(df0, df1)`.
 
 ```python
-from src.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
+from DeconT.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
 train_df, test_df = cf_train_test_split(
     data_name="pitts",
     train_pos_z0=0.2,
@@ -34,7 +34,7 @@ train_df, test_df = cf_train_test_split(
     min_samples=10,
     verbose=True
 )
-# INFO:src.preprocessing.utils:Generated 1 valid configurations
+# INFO:DeconT.preprocessing.utils:Generated 1 valid configurations
 # Empirical Probabilities generated datasets:
 # +------------+-----------------+-----------------+------------------+
 # |  P(Y=1|Z)  | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
