@@ -9,6 +9,14 @@ This toolkit is developed for researchers working on addressing confounding effe
 - SHAC (upon request)
 
 
+# Installation
+
+Create a new Python environment, with Python >= 3.10
+Install requirements
+
+pip install -r requirements.txt
+pip install . 
+
 # Preprocessing
 
 Currently for generating different confounding shifts, you can input `shac` or `pitts` as `data_name` in the function, or provide your own dataset to the `base_data` field in the format `(df0, df1)`.
