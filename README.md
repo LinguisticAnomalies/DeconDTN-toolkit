@@ -11,10 +11,24 @@ This toolkit is developed for researchers working on addressing confounding effe
 
 # Installation
 
-Create a new Python environment, with Python >= 3.10
-Install requirements
+## Prerequisites
+- Python 3.10 or higher
+- pip (Python package installer)
 
-- pip install -r requirements.txt 
+## Environment Management
+We recommend using virtual environments to avoid conflicts:
+
+```bash
+# Using venv (built-in)
+python -m venv dedtn-tool
+source decon-dtn-env/bin/activate
+
+# Using conda
+conda create -n dedtn-tool python=3.12
+conda activate dedtn-tool
+
+pip install -r requirements.txt
+``` 
 
 # Preprocessing
 
@@ -81,6 +95,7 @@ train_df, test_series = cf_split_fixed_train(
 # Run the model
 
 ```python
+from DeconT.models.statistical.backdoor import BackDoorAdjust
 model = BackDoorAdjust(
     label="target",
     domain_col="confounder",

@@ -5,6 +5,7 @@ from sklearn.model_selection import train_test_split
 import numpy as np
 from pathlib import Path
 from prettytable import PrettyTable
+from dataclasses import dataclass
 
 current_file = Path(__file__).resolve()
 project_root = current_file.parent.parent.parent
