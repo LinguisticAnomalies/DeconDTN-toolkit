@@ -399,5 +399,5 @@ def print_pretty_table(train_df: pd.DataFrame, test_df: pd.DataFrame,
         table.add_row(["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
     table.add_row(["Test", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
     
-    print(f"Empirical Probabilities generated datasets:")
+    print(f"Empirical probabilities for generated datasets:")
     print(table)
