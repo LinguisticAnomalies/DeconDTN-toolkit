@@ -27,7 +27,7 @@ source decon-dtn-env/bin/activate
 conda create -n dedtn-tool python=3.12
 conda activate dedtn-tool
 
-pip install -r requirements.txt
+pip install -e .
 ``` 
 
 # Preprocessing
