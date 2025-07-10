@@ -154,6 +154,7 @@ def generate_experiment_configurations(
     train_pos_probs_z1: float,
     alpha_tests: float,
     mix_probs_z1: float = 0.5,
+    train_test_ratio: int = 4,
     test_size: int = 150,
     min_samples: int = 10
 ) -> List[SampleRequirements]:
@@ -176,6 +177,7 @@ def generate_experiment_configurations(
         train_pos_prob_z1=train_pos_probs_z1,
         mix_prob_z1=mix_probs_z1,
         alpha_test=alpha_tests,
+        train_test_ratio=train_test_ratio,  # Default ratio of train to test size
         test_size=test_size,
         min_samples=min_samples,
         verbose=True

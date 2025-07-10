@@ -30,6 +30,7 @@ class DataConfig:
     p_pos_train_z1: Union[float, List[float]]
     alpha_test: Optional[Union[float, List[float]]] = None
     mix_probs_z1: Union[float, List[float]] = (0.5,)
+    train_test_ratio: int = 4  # Default ratio of train to test size
     test_size:  Optional[int] = 150
     min_samples: Optional[int] = 10
 
@@ -87,6 +88,7 @@ class CfDataGenerator:
             train_pos_probs_z1=self.config.p_pos_train_z1,
             alpha_tests=self.config.alpha_test,
             mix_probs_z1=self.config.mix_probs_z1,
+            train_test_ratio=self.config.train_test_ratio,
             test_size=self.config.test_size,
             min_samples=self.config.min_samples
         )
@@ -133,6 +135,7 @@ def cf_train_test_split(
     train_pos_z1: Union[float, List[float]],
     alpha_test: Union[float, List[float]],
     test_size: int, 
+    train_test_ratio: int = 4,  # Default ratio of train to test size
     pz: float = 0.5,
     validation_size: Optional[int] = None,
     random_state: int = 2025,
@@ -146,6 +149,7 @@ def cf_train_test_split(
         p_pos_train_z1=train_pos_z1,
         alpha_test=alpha_test,
         mix_probs_z1=pz,
+        train_test_ratio=train_test_ratio,
         test_size=test_size,
         min_samples=min_samples
         )
@@ -158,6 +162,7 @@ def cf_train_test_split(
             p_pos_train_z1=train_pos_z1,
             alpha_test=train_pos_z1/train_pos_z0,
             mix_probs_z1=pz,
+            train_test_ratio=train_test_ratio,
             test_size=validation_size,
             min_samples=min_samples
         )
@@ -191,8 +196,8 @@ def cf_split_fixed_train(
         train_pos_z0: float,
         train_pos_z1: float,
         alpha_test: Optional[Union[float, List[float]]] = None,
+        train_test_ratio: int = 4,  
         test_size: int = 150,
-        train_size: Optional[int] = None,
         pz: float = 0.5,
         num_test_alphas: Optional[int] = 10,
         min_samples: int = 10,
@@ -209,6 +214,7 @@ def cf_split_fixed_train(
         p_pos_train_z1=train_pos_z1,
         mix_probs_z1=pz,
         alpha_test = 1, # pseudo balanced test
+        train_test_ratio=train_test_ratio,  # Default ratio of train to test size
         test_size=test_size,
         min_samples=min_samples
     )
@@ -219,7 +225,11 @@ def cf_split_fixed_train(
     # print(remaining_data.index[remaining_data.index.duplicated()])
     if alpha_test is None:
         alpha_min, alpha_max = generator._get_alpha_bounds()
-        alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas, endpoint=True)
+        # log space
+        alpha_test = np.logspace(np.log10(alpha_min), np.log10(alpha_max), num_test_alphas, endpoint=True)
+        # linear space
+        # alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas, endpoint=True)
+    
 
     if not isinstance(alpha_test, list) and not isinstance(alpha_test, np.ndarray):
         alpha_test = [alpha_test]
@@ -231,6 +241,7 @@ def cf_split_fixed_train(
             p_pos_train_z1=0.5,
             mix_probs_z1=pz,
             alpha_test=alpha,
+            train_test_ratio=train_test_ratio,
             test_size=test_size,
             min_samples=min_samples
         )

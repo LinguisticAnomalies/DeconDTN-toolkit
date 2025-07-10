@@ -21,6 +21,7 @@ train_df, val_df, test_series = cf_split_fixed_train(
     alpha_test=None,
     test_size=300,
     pz=0.5,
+    num_test_alphas=5,
     random_state=2025,
     validation_size=120,
     min_samples=10,
