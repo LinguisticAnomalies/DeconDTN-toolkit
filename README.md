@@ -108,6 +108,7 @@ model.train_and_debias(train_df, backdoor=False)
 
 # Evaluation
 ```python
+from DeconT.evaluation.shift_eval import ShiftEval
 evaluator = ShiftEval(
     model = model,
     label_col="target",
