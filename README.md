@@ -114,9 +114,9 @@ The evaluation process generates visualizations showing model performance across
 
 ## Results
 - Logistic regression
-![Vanilla Logistic Regression](assets/backdoor_baseline.png){width=300 height=200}
-- Backdoor adjusted logistic regressioncon
-![Backdoor Adjusted](assets/backdoor.png){width=300 height=200}
+![Vanilla Logistic Regression](assets/backdoor_baseline.png)
+- Backdoor adjusted logistic regression
+![Backdoor Adjusted](assets/backdoor.png)
 
 
 
