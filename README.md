@@ -113,9 +113,10 @@ print(evaluator.eval(test_series, output_figs=True))
 The evaluation process generates visualizations showing model performance across different confounding shifts. Below are example results:
 
 ## Results
-![Vanilla Logistic Regression](assets/backdoor_baseline.png)
-
-![Backdoor Adjusted](assets/backdoor.png)
+- Logistic regression
+![Vanilla Logistic Regression](assets/backdoor_baseline.png){width=300 height=200}
+- Backdoor adjusted logistic regressioncon
+![Backdoor Adjusted](assets/backdoor.png){width=300 height=200}
 
 
 
