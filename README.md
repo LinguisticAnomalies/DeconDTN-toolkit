@@ -27,7 +27,7 @@ source decon-dtn-env/bin/activate
 conda create -n dedtn-tool python=3.12
 conda activate dedtn-tool
 
-pip install -r requirements.txt
+pip install -e .
 ``` 
 
 # Preprocessing
@@ -96,6 +96,7 @@ model.train_and_debias(train_df, backdoor=False)
 
 # Evaluation
 ```python
+from DeconT.evaluation.shift_eval import ShiftEval
 evaluator = ShiftEval(
     model = model,
     label_col="target",
