@@ -403,5 +403,5 @@ def print_pretty_table(train_df: pd.DataFrame, test_df: pd.DataFrame,
     table.add_row(["Test", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
     alpha_train = p_z1_train / p_z0_train if p_z0_train > 0 else float('inf')
     alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float('inf')
-    print(rf"Setting: alpha train ={alpha_train}, alpha test ={alpha_test} | Empirical probabilities for generated datasets:")
+    print(rf"Setting: alpha train={alpha_train}, alpha test={alpha_test} | Empirical probabilities for generated datasets:")
     print(table)

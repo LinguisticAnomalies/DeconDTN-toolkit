@@ -54,7 +54,7 @@ train_df, eval_df, test_df = cf_train_test_split(
     verbose=True,
 )
 # INFO:DeconT.preprocessing.utils:Generated valid configuration: SampleRequirements(train_total=480, test_total=120, z0_pos_train=192, z0_neg_train=48, z1_pos_train=48, z1_neg_train=192, z0_pos_test=48, z0_neg_test=12, z1_pos_test=12, z1_neg_test=48, parameters=SplitParameters(train_pos_prob_z0=0.8, train_pos_prob_z1=0.2, test_pos_prob_z0=0.8, test_pos_prob_z1=0.2, mix_prob_z0=0.5, mix_prob_z1=0.5, alpha_train=0.25, alpha_test=0.25, marginal_y_prob=0.5, marginal_z_prob=0.5))
-# Setting: alpha train =0.25, alpha test =4.0 | Empirical probabilities for generated datasets:
+# Setting: alpha train=0.25, alpha test=4.0 | Empirical probabilities for generated datasets:
 # +------------+-----------------+-----------------+------------------+
 # |  P(Y=1|Z)  | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
 # +------------+-----------------+-----------------+------------------+
