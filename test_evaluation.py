@@ -9,22 +9,20 @@ model = BackDoorAdjust(
     label="target",
     domain_col="confounder",
     txt_col="text",
-    transform="binaryUnigram",
+    transform="Sentence-BERT",
 )
 
-
+alpha_train = 0.25
 
 train_df, val_df, test_series = cf_split_fixed_train(
     data_name="shac",
-    train_pos_z0=0.8,
-    train_pos_z1=0.2,
-    alpha_test=None,
+    alpha_train=alpha_train,
     test_size=300,
     pz=0.5,
-    num_test_alphas=5,
+    py=0.5,
     random_state=2025,
     validation_size=120,
-    min_samples=10,
+    min_samples=1,
     verbose=True,
 )
 
@@ -33,7 +31,8 @@ model.train_and_debias(train_df, backdoor=True)
 evaluator = ShiftEval(
     model = model,
     label_col="target",
-    confounder_col="confounder"
+    confounder_col="confounder",
+    alpha_train=alpha_train
 )
 print(evaluator.eval(test_series, output_figs=True))
 

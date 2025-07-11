@@ -18,11 +18,13 @@ class ShiftEval:
     def __init__(self,
                   model: torch.nn.Module,
                   label_col: str,
-                  confounder_col: str=None):
+                  confounder_col: str=None,
+                  alpha_train: Optional[float] = None,):
         self.model = model
         self.label_col = label_col
         self.confounder_col = confounder_col
         self.passed_instances = defaultdict(torch.Tensor)
+        self.alpha_train = alpha_train
 
     
     def _register_instance(self, index, output):
@@ -93,6 +95,10 @@ class ShiftEval:
         # make a line figure with alpha_test on x-axis and auprc on y-axis add a legend of the slope of the log-log plot of alpha_test and auprc
         plt.figure(figsize=(10, 5))
         plt.plot(alpha_test_list, auprc_list, marker='o', linestyle='-', label=f"Slope: {coef:.2f}")
+        if self.alpha_train is not None:
+            plt.axvline(x=self.alpha_train, color='red', linestyle='--', label=f'Alpha Train: {self.alpha_train}')
+        # log 10 scale for x-axis
+        plt.xscale('log')
         plt.xlabel(r'$\alpha_{test}$', fontsize=14)
         plt.ylabel('AUPRC', fontsize=14)
         plt.title(r'AUPRC vs $\alpha_{test}$', fontsize=16)

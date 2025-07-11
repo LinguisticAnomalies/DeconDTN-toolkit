@@ -11,60 +11,6 @@ from typing import Optional, Literal
 from scipy.sparse import hstack, issparse
 
 
-#### Important for function calling
-# model = RegressionModel()
-# z_category = ["dynGen", "wsf"]
-# y_Categories = [0, 1]
-# domain_col = "dfSource"
-# train_df = dfs['train']
-# v = 10
-
-
-# def inference(
-#     df_in,
-#     domain_col,
-#     x_transform,
-#     clf_backdoor,
-#     clf_noBackdoor,
-#     p_z,
-#     z_category,
-#     v,
-#     n_yCats,
-# ):
-#     n_test_actual = len(df_in)
-#     n_zCats = len(z_category)
-
-#     # for testing set: construct pseudo-confounders, and then add them as dummy variables into embeddings
-#     x_embeddings_confound_test_ls = []
-
-#     for i in range(n_zCats):
-#         a = np.empty((n_test_actual, n_zCats))
-#         a.fill(0)
-#         a[:, i] = v
-#         _ = np.concatenate([x_transform, a], axis=1)
-#         x_embeddings_confound_test_ls.append(_)
-
-#     # prediction on testing data: use pseudo-confounders, store predictions for all scenarios of Z
-#     y_probs_ls = []
-
-#     for i in range(n_zCats):
-#         _y_probs = clf_backdoor.predict_proba(X=x_embeddings_confound_test_ls[i])
-#         y_probs_ls.append(_y_probs)
-
-#     # calculate P(Y|X): sum(P(y|x,z) * P(z))
-#     y_probs_confound = np.empty((n_test_actual, n_yCats))
-#     y_probs_confound.fill(0)
-
-#     for i in range(n_zCats):
-#         y_probs_confound += y_probs_ls[i] * p_z[i]
-
-#     y_probs_vanilla = clf_noBackdoor.predict_proba(X=x_transform)
-
-#     return {
-#         "probs_backdoor": y_probs_confound,
-#         "probs_noBackdoor": y_probs_vanilla,
-#     }
-
 
 class BackDoorAdjust:
 
@@ -134,15 +80,18 @@ class BackDoorAdjust:
             )
         
         # fit the training data, add confounding dummy variables as predictors
-        self.model.fit(X=x_embeddings_confound_train, y=y_train)
         
         if backdoor:
+            self.model.fit(X=x_embeddings_confound_train, y=y_train)
             self.p_z = []
 
             for i in train_df[self.domain_col].unique():
                 self.p_z.append(
                     sum(train_df[self.domain_col] == i) / len(train_df)
             )
+        else:
+            self.model.fit(X=x_transform_train, y=y_train)
+            
     def _fit(self, text: pd.Series):
         if self.transform == "Sentence-BERT":
             return self.vectorizer.encode(text)
@@ -151,6 +100,7 @@ class BackDoorAdjust:
     
     def _transform(self, text: pd.Series):
         if self.transform == "Sentence-BERT":
+            text = text.tolist()  
             return self.vectorizer.encode(text)
         elif self.transform == "binaryUnigram":
             return self.vectorizer.transform(text).toarray()
@@ -176,7 +126,7 @@ class BackDoorAdjust:
             return y_probs_confound
         
         else:
-            return self.model.predict_proba(X=x_transform_test_df)[:,1]
+            return self.model.predict_proba(X=x_transform_test_df)
 
     def predict_proba(self, test_df: pd.DataFrame):
         return self._get_probs(test_df)[:,1]

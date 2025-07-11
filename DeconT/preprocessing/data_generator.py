@@ -122,21 +122,21 @@ class CfDataGenerator:
 
     def _get_alpha_bounds(self) -> None:
         """Get alpha bounds for the test set"""
-        prior_y = self.config.p_pos_train_z0 * self.config.mix_probs_z1 + self.config.p_pos_train_z0 * (1 - self.config.mix_probs_z1)
+        prior_y = self.config.p_pos_train_z1 * self.config.mix_probs_z1 + self.config.p_pos_train_z0 * (1 - self.config.mix_probs_z1)
         prior_z = self.config.mix_probs_z1
-        alpha_min = max(0.1, (prior_y + prior_z - 1 ) / prior_z) 
+        alpha_min = max(0.01, (prior_y + prior_z - 1 ) / prior_z) 
         alpha_max = (1 - prior_z) / (prior_y - prior_z) if prior_y > prior_z else 10 # set to 10 if prior_y < prior_z
         return alpha_min, alpha_max
 
 
 def cf_train_test_split(
     data_name: str, 
-    train_pos_z0: Union[float, List[float]],
-    train_pos_z1: Union[float, List[float]],
-    alpha_test: Union[float, List[float]],
+    alpha_train: float,
     test_size: int, 
+    alpha_test: Optional[float] = None,
     train_test_ratio: int = 4,  # Default ratio of train to test size
     pz: float = 0.5,
+    py: float = 0.5,
     validation_size: Optional[int] = None,
     random_state: int = 2025,
     min_samples: int = 10,
@@ -144,6 +144,12 @@ def cf_train_test_split(
     base_data: Optional[Tuple[pd.DataFrame, pd.DataFrame]] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Split data into train and test sets"""
+    train_pos_z0 =  py /(alpha_train * pz + (1 - pz))
+    train_pos_z1 = alpha_train * train_pos_z0
+    
+    # use reciprocal data by default
+    if alpha_test is None:
+        alpha_test = 1 / alpha_train
     config = DataConfig(
         p_pos_train_z0=train_pos_z0,
         p_pos_train_z1=train_pos_z1,
@@ -193,12 +199,12 @@ def cf_train_test_split(
 
 def cf_split_fixed_train(
         data_name: str,
-        train_pos_z0: float,
-        train_pos_z1: float,
+        alpha_train: Union[float, List[float]],
         alpha_test: Optional[Union[float, List[float]]] = None,
         train_test_ratio: int = 4,  
         test_size: int = 150,
         pz: float = 0.5,
+        py: float = 0.5,
         num_test_alphas: Optional[int] = 10,
         min_samples: int = 10,
         random_state: int = 2025,
@@ -208,7 +214,8 @@ def cf_split_fixed_train(
 ) -> pd.DataFrame:
     """This function is used to generate a fixed train set and 
     then generate test sets with different alpha_test values"""
-    
+    train_pos_z0 =  py /(alpha_train * pz + (1 - pz))
+    train_pos_z1 = alpha_train * train_pos_z0
     config = DataConfig(
         p_pos_train_z0=train_pos_z0,
         p_pos_train_z1=train_pos_z1,
@@ -223,13 +230,19 @@ def cf_split_fixed_train(
     train_data =  generator.datasets["train"].reset_index(drop=True)
     remaining_data = generator.datasets["test"]
     # print(remaining_data.index[remaining_data.index.duplicated()])
+    alpha_min, alpha_max = generator._get_alpha_bounds()
+
     if alpha_test is None:
         alpha_min, alpha_max = generator._get_alpha_bounds()
+
         # log space
         alpha_test = np.logspace(np.log10(alpha_min), np.log10(alpha_max), num_test_alphas, endpoint=True)
         # linear space
         # alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas, endpoint=True)
-    
+    # check minimum of alpha tests greater than theoretical min and maxium of alpha tests less than theoretical max
+    if isinstance(alpha_test, list):
+        if min(alpha_test) < alpha_min or max(alpha_test) > alpha_max:
+            raise ValueError(f"alpha_test values must be in the range [{alpha_min}, {alpha_max}]")
 
     if not isinstance(alpha_test, list) and not isinstance(alpha_test, np.ndarray):
         alpha_test = [alpha_test]
