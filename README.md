@@ -7,7 +7,7 @@ This toolkit is developed for researchers working on addressing confounding effe
 - HateSpeech (public)
 - Pittsburg (upon request)
 - SHAC (upon request)
-    - The Social History Annotated Corpus ([SHAC](https://github.com/Lybarger/sdoh_extraction)), which was used in the 2022 National NLP Clinical Challenges (n2c2) track 2 on extracting SDoH (n2c2/UW SDoH Challenge), is available for broader dissemination. To get access, please fill out this [form](https://docs.google.com/forms/d/e/1FAIpQLSfwjnr_yqBTQhmGvpJqNdd01XwdnPEnCuaOGHCNaTH-2kmnvQ/viewform)
+    - The Social History Annotated Corpus ([SHAC](https://github.com/Lybarger/sdoh_extraction)), which was used in the 2022 National NLP Clinical Challenges (n2c2) track 2 on extracting SDoH (n2c2/UW SDoH Challenge), is available for broader dissemination. To get access, please fill out this [form].(https://docs.google.com/forms/d/e/1FAIpQLSfwjnr_yqBTQhmGvpJqNdd01XwdnPEnCuaOGHCNaTH-2kmnvQ/viewform)
 
 
 # Installation
