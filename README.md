@@ -43,11 +43,10 @@ from DeconT.preprocessing.data_generator import cf_train_test_split, cf_split_fi
 train_df, eval_df, test_df = cf_train_test_split(
     data_name="shac",
     alpha_train=alpha_train,
-    alpha_test=None,
+    alpha_test=4.0,
     test_size=300,
     pz=0.5,
     py=0.5,
-    num_test_alphas=20,
     random_state=2025,
     validation_size=120,
     min_samples=1,
