@@ -20,10 +20,6 @@ This toolkit is developed for researchers working on addressing confounding effe
 We recommend using virtual environments to avoid conflicts:
 
 ```bash
-# Using venv (built-in)
-python -m venv dedtn-tool
-source decon-dtn-env/bin/activate
-
 # Using conda
 conda create -n dedtn-tool python=3.12
 conda activate dedtn-tool
@@ -65,7 +61,7 @@ train_df, eval_df, test_df = cf_train_test_split(
 If test_alphas is not provided in `cf_split_fixed_train`, the function generates a sequence of test alphas automatically.
 
 ```python
-train_df, test_series = cf_split_fixed_train(
+train_df, val_df, test_series = cf_split_fixed_train(
     data_name="shac",
     alpha_train=alpha_train,
     alpha_test=None,
