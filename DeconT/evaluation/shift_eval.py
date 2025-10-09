@@ -94,9 +94,11 @@ class ShiftEval:
     def make_figures(self, auprc_list, alpha_test_list, coef):
         # make a line figure with alpha_test on x-axis and auprc on y-axis add a legend of the slope of the log-log plot of alpha_test and auprc
         plt.figure(figsize=(10, 5))
-        plt.plot(alpha_test_list, auprc_list, marker='o', linestyle='-', label=f"Slope: {coef:.2f}")
+        log_alpha_test = np.log10(alpha_test_list)
+
+        plt.plot(log_alpha_test, auprc_list, marker='o', linestyle='-', label=f"Slope: {coef:.2f}")
         if self.alpha_train is not None:
-            plt.axvline(x=self.alpha_train, color='red', linestyle='--', label=f'Alpha Train: {self.alpha_train}')
+            plt.axvline(x=np.log10(self.alpha_train), color='red', linestyle='--', label=f'Alpha Train: {self.alpha_train}')
         # log 10 scale for x-axis
         # plt.xscale('log')
         plt.xlabel(r'$\log \alpha_{test}$', fontsize=14)
