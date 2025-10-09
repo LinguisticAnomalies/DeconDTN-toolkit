@@ -78,6 +78,9 @@ class ShiftEval:
             # drop duplicates by index
             remaining_test_df_set = remaining_test_df.loc[~remaining_test_df.index.duplicated(keep='first')]
             remaining_index_set = remaining_test_df_set.index
+            # for transformer models
+            remaining_test_df_set.reset_index(drop=True, inplace=True)
+            # predict the remaining instances
             output = model.predict_proba(remaining_test_df_set)
             self._register_instance(remaining_index_set, output)
         # extract key and prob from the dictionary and merge it with test_df
