@@ -98,8 +98,8 @@ class ShiftEval:
         if self.alpha_train is not None:
             plt.axvline(x=self.alpha_train, color='red', linestyle='--', label=f'Alpha Train: {self.alpha_train}')
         # log 10 scale for x-axis
-        plt.xscale('log')
-        plt.xlabel(r'$\alpha_{test}$', fontsize=14)
+        # plt.xscale('log')
+        plt.xlabel(r'$\log \alpha_{test}$', fontsize=14)
         plt.ylabel('AUPRC', fontsize=14)
         plt.title(r'AUPRC vs $\alpha_{test}$', fontsize=16)
         plt.grid(True, linestyle='--', alpha=0.6)

@@ -234,11 +234,11 @@ def cf_split_fixed_train(
 
     if alpha_test is None:
         alpha_min, alpha_max = generator._get_alpha_bounds()
-
-        # log space
-        alpha_test = np.logspace(np.log10(alpha_min), np.log10(alpha_max), num_test_alphas, endpoint=True)
-        # linear space
-        # alpha_test = np.linspace(alpha_min, alpha_max, num_test_alphas, endpoint=True)
+        log_range = min(abs(np.log10(alpha_min)), abs(np.log10(alpha_max)))
+        # Create evenly spaced values in log space around 1
+        log_values = np.linspace(-log_range, log_range, num_test_alphas, endpoint=True)
+        alpha_test = 10**log_values
+    
     # check minimum of alpha tests greater than theoretical min and maxium of alpha tests less than theoretical max
     if isinstance(alpha_test, list):
         if min(alpha_test) < alpha_min or max(alpha_test) > alpha_max:
