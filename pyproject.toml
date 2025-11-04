@@ -46,6 +46,8 @@ dependencies = [
     "statsmodels>=0.14.0,<1.0.0",
     # TensorBoard for logging
     "tensorboard>=2.13.0,<3.0.0",
+    # Metrics
+    "torchmetrics>=1.8.2",
 ]
 
 [project.optional-dependencies]

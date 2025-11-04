@@ -1,0 +1,291 @@
+import os
+import json
+import torch
+from torch.utils.data import DataLoader
+import time
+import collections
+from dataclasses import dataclass, field
+from typing import List, Optional
+import random
+import numpy as np
+import sys
+import re
+from DeconT.models.domainbed import algorithms, misc, hparams_registry, dataset
+
+
+# class TrainConfig(dict):
+#     # data_dir: Optional[str] = None
+#     dataset: str = "SHAC"
+#     algorithm: str = "LISA"
+#     trial_seed: int = 0
+#     num_classes: int = 2
+#     seed: int = 0
+#     steps: Optional[int] = None
+#     checkpoint_freq: Optional[int] = None
+#     test_envs: List[int] = field(default_factory=lambda: [0])
+#     output_dir: str = "train_output"
+#     holdout_fraction: float = 0.2
+#     skip_model_save: bool = False
+#     save_model_every_checkpoint: bool = False
+#     algorithm_dict: str = None
+#     batch_size: int = 64
+#     hparams: dict = None
+#     hparams_seed: int = 0
+#     num_workers: int = 8
+
+
+class TrainConfig(dict):
+    def __init__(self, **kwargs):
+        defaults = {
+            "dataset": "SHAC",
+            "text_col": "text",
+            "label_col": "target",
+            "domain_col": "confounder",
+            "algorithm": "LISA",
+            "trial_seed": 0,
+            "num_classes": 2,
+            "num_domain": 2,
+            "seed": 0,
+            "steps": None,
+            "checkpoint_freq": None,
+            "output_dir": "train_output",
+            "holdout_fraction": 0.2,
+            "skip_model_save": False,
+            "save_model_every_checkpoint": False,
+            "algorithm_dict": None,
+            "batch_size": 64,
+            "hparams": {"model_id": "sentence-transformers/all-MiniLM-L6-v2", "lr": 1e-5, 'weight_decay': 0},
+            "hparams_seed": 0,
+            "num_workers": 8,
+        }
+        # Merge user-provided values
+        defaults.update(kwargs)
+        super().__init__(defaults)
+
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError:
+            raise AttributeError(f"'TrainConfig' object has no attribute '{key}'")
+
+    def __setattr__(self, key, value):
+        self[key] = value
+
+    def __repr__(self):
+        return f"TrainConfig({super().__repr__()})"
+
+class Trainer():
+    def __init__(self, config: TrainConfig = None):
+        args = TrainConfig()
+        if config is not None:
+            args.update(config)
+            os.makedirs(args.output_dir, exist_ok=True)
+            sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
+            sys.stderr = misc.Tee(os.path.join(args.output_dir, 'err.txt'))
+
+            print("Environment:")
+            print("\tPython: {}".format(sys.version.split(" ")[0]))
+            print("\tPyTorch: {}".format(torch.__version__))
+            print("\tCUDA: {}".format(torch.version.cuda))
+            print("\tCUDNN: {}".format(torch.backends.cudnn.version()))
+            print("\tNumPy: {}".format(np.__version__))
+
+        print('Args:')
+        for k, v in sorted(args.items()):
+            print('\t{}: {}'.format(k, v))
+
+        if args.hparams_seed == 0:
+            hparams = hparams_registry.default_hparams(args.algorithm)
+        else:
+            hparams = hparams_registry.random_hparams(args.algorithm,
+                misc.seed_hash(args.hparams_seed, args.trial_seed))
+        if args.hparams:
+            hparams.update(args.hparams)
+        self.args = args
+        self.hparams = hparams
+
+    def train_and_debias(self, train_df, val_df):
+        args = self.args
+        hparams = self.hparams
+
+        random.seed(args.seed)
+        np.random.seed(args.seed)
+        torch.manual_seed(args.seed)
+        torch.backends.cudnn.deterministic = True
+        torch.backends.cudnn.benchmark = False
+
+        if torch.cuda.is_available():
+            device = "cuda"
+        else:
+            device = "cpu"
+        in_splits = []
+        out_splits = []
+        uda_splits = []
+
+        for domain in sorted(train_df[args.domain_col].unique()):
+            train_df_domain = train_df[train_df[args.domain_col] == domain]
+            dataset_in = dataset.Textdataset(train_df_domain[args.text_col], train_df_domain[args.label_col], hparams["model_id"])
+            in_splits.append(dataset_in)
+        
+        for domain in sorted(val_df[args.domain_col].unique()):
+            val_df_domain = val_df[val_df[args.domain_col] == domain]
+            dataset_in = dataset.Textdataset(val_df_domain[args.text_col], val_df_domain[args.label_col], hparams["model_id"])
+            out_splits.append(dataset_in)
+
+
+        train_loaders = [misc.InfiniteDataLoader(
+            dataset=env,
+            weights = None,
+            batch_size=args['batch_size'],
+            num_workers=args.num_workers)
+            for i, env in enumerate(in_splits)
+            ]
+
+        eval_loaders = [misc.FastDataLoader(
+            dataset=env,
+            batch_size=64,
+            num_workers=args.num_workers)
+            for env in (in_splits + out_splits)]
+
+
+        eval_loader_names = ['env{}_in'.format(i)
+            for i in range(len(in_splits))]
+        eval_loader_names += ['env{}_out'.format(i)
+            for i in range(len(out_splits))]
+        eval_loader_names += ['env{}_uda'.format(i)
+            for i in range(len(uda_splits))]
+
+        algorithm_class = algorithms.get_algorithm_class(args.algorithm)
+        algorithm = algorithm_class(None, args.num_classes, args.num_domain, hparams)
+
+        if args.algorithm_dict is not None:
+            algorithm.load_state_dict(torch.load(args.algorithm_dict))
+
+        algorithm.to(device)
+
+        train_minibatches_iterator = zip(*train_loaders)
+        checkpoint_vals = collections.defaultdict(lambda: [])
+
+        # steps_per_epoch = min([len(env)/hparams['batch_size'] for env,_ in in_splits])
+        steps_per_epoch = max([len(env)/args['batch_size'] for env in in_splits])
+
+        n_steps = args.steps 
+        checkpoint_freq = args.checkpoint_freq 
+
+        def save_checkpoint(filename):
+            if args.skip_model_save:
+                return
+            save_dict = {
+                "args": vars(args),
+                "model_num_classes": args.num_classes,
+                "model_num_domains": args.num_domain,
+                "model_dict": algorithm.state_dict()
+            }
+            torch.save(save_dict, os.path.join(args.output_dir, filename))
+
+        start_step = 0
+        last_results_keys = None
+        val_acc_optimal = -1
+        for step in range(start_step, n_steps):
+            step_start_time = time.time()
+            minibatches_device = [(x.to(device), y.to(device))
+                for x,y in next(train_minibatches_iterator)]
+
+            step_vals = algorithm.update(minibatches_device)
+            checkpoint_vals['step_time'].append(time.time() - step_start_time)
+
+            for key, val in step_vals.items():
+                checkpoint_vals[key].append(val)
+
+            if (step % checkpoint_freq == 0) or (step == n_steps - 1):
+                results = {
+                    'step': step,
+                    'epoch': step / steps_per_epoch,
+                }
+
+                for key, val in checkpoint_vals.items():
+                    results[key] = np.mean(val)
+
+                evals = zip(eval_loader_names, eval_loaders)
+                for name, loader in evals:
+                    acc = misc.accuracy(algorithm, loader, None, device)
+                    results[name+'_acc'] = acc
+
+                results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
+
+                results_keys = sorted(results.keys())
+                if results_keys != last_results_keys:
+                    misc.print_row(results_keys, colwidth=12)
+                    last_results_keys = results_keys
+                misc.print_row([results[key] for key in results_keys],
+                    colwidth=12)
+
+                results.update({
+                    'args': vars(args)
+                })
+
+
+                pattern = re.compile(r"^env\d+_out_acc$")
+                # Model Selection: In domain micro-average
+                out_acc = np.mean([v for k, v in results.items() if pattern.match(k)])
+
+                if val_acc_optimal < out_acc:
+                    save_checkpoint(args.algorithm + '_checkpoint_optimal.pkl')
+                    val_acc_optimal = out_acc
+
+
+                epochs_path = os.path.join(args.output_dir, 'results.jsonl')
+                with open(epochs_path, 'a') as f:
+                    f.write(json.dumps(results, sort_keys=True) + "\n")
+
+                algorithm_dict = algorithm.state_dict()
+                start_step = step + 1
+                checkpoint_vals = collections.defaultdict(lambda: [])
+
+
+        save_checkpoint(args.algorithm + '_checkpoint_last.pkl')
+    
+    def predict_proba(self, test_df):
+        args = self.args
+        hparams = self.hparams
+
+        if torch.cuda.is_available():
+            device = "cuda"
+        else:
+            device = "cpu"
+
+        algorithm_class = algorithms.get_algorithm_class(args.algorithm)
+        algorithm = algorithm_class(None, args.num_classes, args.num_domain, hparams)
+        model_dict = torch.load(os.path.join(args.output_dir, args.algorithm + '_checkpoint_optimal.pkl'))
+
+        state_dict = {}
+        for k, v in model_dict['model_dict'].items():
+            if k.startswith(args.algorithm + "."):
+                new_k = k[len("gpt."):]  # remove the prefix
+            else:
+                new_k = k
+            state_dict[new_k] = v
+        algorithm.load_state_dict(state_dict)
+        algorithm.to(device)
+
+        dataset_test = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], hparams["model_id"])
+
+        test_loader = DataLoader(
+            dataset=dataset_test,
+            batch_size=64,
+            num_workers=args.num_workers,
+            shuffle=False)
+        
+        all_logits = []
+        all_labels = []
+        algorithm.eval()
+        with torch.no_grad():
+            for x, label in test_loader:
+                x = x.to(device)
+                p = algorithm.predict(x)
+                all_logits.append(p)
+                all_labels.append(label)
+        all_logits = torch.cat(all_logits, dim=0).cpu().numpy().ravel()
+        all_probs = 1 / (1 + np.exp(-all_logits))
+        all_labels = torch.cat(all_labels, dim=0).cpu().numpy().ravel()
+        return all_probs

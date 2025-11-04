@@ -1,0 +1,657 @@
+import torch
+import numpy as np
+import pandas as pd
+import torch.nn.functional as F
+import torch.nn as nn
+import torch.autograd as autograd
+import DeconT.models.domainbed.networks as networks
+from DeconT.models.domainbed.misc import random_pairs_of_minibatches, ParamDict
+
+
+ALGORITHMS = [
+    "ERM"
+    "IRM"
+    "GroupDRO"
+    "MTL"
+    "CORAL"
+    "Fish"
+    "CAD"
+    "MMD"
+    "DANN"
+    "CDANN"
+    "Mixup"
+    "EQRM"
+    "LISA",
+]
+
+def get_algorithm_class(algorithm_name):
+    """Return the algorithm class with the given name."""
+    if algorithm_name not in globals():
+        raise NotImplementedError("Algorithm not found: {}".format(algorithm_name))
+    return globals()[algorithm_name]
+
+class Algorithm(torch.nn.Module):
+    """
+    A subclass of Algorithm implements a domain generalization algorithm.
+    Subclasses should implement the following:
+    - update()
+    - predict()
+    """
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(Algorithm, self).__init__()
+        self.hparams = hparams
+
+    def update(self, minibatches, unlabeled=None):
+        """
+        Perform one update step, given a list of (x, y) tuples for all
+        environments.
+
+        Admits an optional list of unlabeled minibatches from the test domains,
+        when task is domain_adaptation.
+        """
+        raise NotImplementedError
+
+    def predict(self, x):
+        raise NotImplementedError
+
+class ERM(Algorithm):
+    """
+    Empirical Risk Minimization (ERM)
+    """
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(ERM, self).__init__(input_shape, num_classes, num_domains,
+                                  hparams)
+        self.featurizer = networks.SentenceBERT(self.hparams.get('model_id', None))
+        self.classifier = networks.Classifier(
+            self.featurizer.n_outputs,
+            num_classes,
+            self.hparams['nonlinear_classifier'])
+
+        self.network = torch.nn.Sequential(self.featurizer, self.classifier)
+        self.optimizer = torch.optim.Adam(
+            self.network.parameters(),
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams['weight_decay']
+        )
+
+    def update(self, minibatches, unlabeled=None):
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+        loss = F.cross_entropy(self.predict(all_x), all_y)
+
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+
+        return {'loss': loss.item()}
+
+    def predict(self, x):
+        return self.network(x)
+
+class Fish(Algorithm):
+    """
+    Implementation of Fish, as seen in Gradient Matching for Domain
+    Generalization, Shi et al. 2021.
+    """
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(Fish, self).__init__(input_shape, num_classes, num_domains,
+                                   hparams)
+        self.input_shape = input_shape
+        self.num_classes = num_classes
+
+        self.network = networks.WholeFish(input_shape, num_classes, hparams)
+        self.optimizer = torch.optim.Adam(
+            self.network.parameters(),
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams['weight_decay']
+        )
+        self.optimizer_inner_state = None
+
+    def create_clone(self, device):
+        self.network_inner = networks.WholeFish(self.input_shape, self.num_classes, self.hparams,
+                                            weights=self.network.state_dict()).to(device)
+        self.optimizer_inner = torch.optim.Adam(
+            self.network_inner.parameters(),
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams['weight_decay']
+        )
+        if self.optimizer_inner_state is not None:
+            self.optimizer_inner.load_state_dict(self.optimizer_inner_state)
+
+    def fish(self, meta_weights, inner_weights, lr_meta):
+        meta_weights = ParamDict(meta_weights)
+        inner_weights = ParamDict(inner_weights)
+        meta_weights += lr_meta * (inner_weights - meta_weights)
+        return meta_weights
+
+    def update(self, minibatches, unlabeled=None):
+        self.create_clone(minibatches[0][0].device)
+
+        for x, y in minibatches:
+            loss = F.cross_entropy(self.network_inner(x), y)
+            self.optimizer_inner.zero_grad()
+            loss.backward()
+            self.optimizer_inner.step()
+
+        self.optimizer_inner_state = self.optimizer_inner.state_dict()
+        meta_weights = self.fish(
+            meta_weights=self.network.state_dict(),
+            inner_weights=self.network_inner.state_dict(),
+            lr_meta=self.hparams["meta_lr"]
+        )
+        self.network.reset_weights(meta_weights)
+
+        return {'loss': loss.item()}
+
+    def predict(self, x):
+        return self.network(x)
+
+class AbstractDANN(Algorithm):
+    """Domain-Adversarial Neural Networks (abstract class)"""
+
+    def __init__(self, input_shape, num_classes, num_domains,
+                 hparams, conditional, class_balance):
+
+        super(AbstractDANN, self).__init__(input_shape, num_classes, num_domains,
+                                  hparams)
+
+        self.register_buffer('update_count', torch.tensor([0]))
+        self.conditional = conditional
+        self.class_balance = class_balance
+
+        # Algorithms
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
+        self.classifier = networks.Classifier(
+            self.featurizer.n_outputs,
+            num_classes,
+            self.hparams['nonlinear_classifier'])
+        self.discriminator = networks.MLP(self.featurizer.n_outputs,
+            num_domains, self.hparams)
+        self.class_embeddings = nn.Embedding(num_classes,
+            self.featurizer.n_outputs)
+
+        # Optimizers
+        self.disc_opt = torch.optim.Adam(
+            (list(self.discriminator.parameters()) +
+                list(self.class_embeddings.parameters())),
+            lr=self.hparams["lr_d"],
+            weight_decay=self.hparams['weight_decay_d'],
+            betas=(self.hparams['beta1'], 0.9))
+
+        self.gen_opt = torch.optim.Adam(
+            (list(self.featurizer.parameters()) +
+                list(self.classifier.parameters())),
+            lr=self.hparams["lr_g"],
+            weight_decay=self.hparams['weight_decay_g'],
+            betas=(self.hparams['beta1'], 0.9))
+
+    def update(self, minibatches, unlabeled=None):
+        device = "cuda" if minibatches[0][0].is_cuda else "cpu"
+        self.update_count += 1
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+        all_z = self.featurizer(all_x)
+        if self.conditional:
+            disc_input = all_z + self.class_embeddings(all_y)
+        else:
+            disc_input = all_z
+        disc_out = self.discriminator(disc_input)
+        disc_labels = torch.cat([
+            torch.full((x.shape[0], ), i, dtype=torch.int64, device=device)
+            for i, (x, y) in enumerate(minibatches)
+        ])
+
+        if self.class_balance:
+            y_counts = F.one_hot(all_y).sum(dim=0)
+            weights = 1. / (y_counts[all_y] * y_counts.shape[0]).float()
+            disc_loss = F.cross_entropy(disc_out, disc_labels, reduction='none')
+            disc_loss = (weights * disc_loss).sum()
+        else:
+            disc_loss = F.cross_entropy(disc_out, disc_labels)
+
+        input_grad = autograd.grad(
+            F.cross_entropy(disc_out, disc_labels, reduction='sum'),
+            [disc_input], create_graph=True)[0]
+        grad_penalty = (input_grad**2).sum(dim=1).mean(dim=0)
+        disc_loss += self.hparams['grad_penalty'] * grad_penalty
+
+        d_steps_per_g = self.hparams['d_steps_per_g_step']
+        if (self.update_count.item() % (1+d_steps_per_g) < d_steps_per_g):
+
+            self.disc_opt.zero_grad()
+            disc_loss.backward()
+            self.disc_opt.step()
+            return {'disc_loss': disc_loss.item()}
+        else:
+            all_preds = self.classifier(all_z)
+            classifier_loss = F.cross_entropy(all_preds, all_y)
+            gen_loss = (classifier_loss +
+                        (self.hparams['lambda'] * -disc_loss))
+            self.disc_opt.zero_grad()
+            self.gen_opt.zero_grad()
+            gen_loss.backward()
+            self.gen_opt.step()
+            return {'gen_loss': gen_loss.item()}
+
+    def predict(self, x):
+        return self.classifier(self.featurizer(x))
+
+class DANN(AbstractDANN):
+    """Unconditional DANN"""
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(DANN, self).__init__(input_shape, num_classes, num_domains,
+            hparams, conditional=False, class_balance=False)
+
+
+class CDANN(AbstractDANN):
+    """Conditional DANN"""
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(CDANN, self).__init__(input_shape, num_classes, num_domains,
+            hparams, conditional=True, class_balance=True)
+
+
+class IRM(ERM):
+    """Invariant Risk Minimization"""
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(IRM, self).__init__(input_shape, num_classes, num_domains,
+                                  hparams)
+        self.register_buffer('update_count', torch.tensor([0]))
+
+    @staticmethod
+    def _irm_penalty(logits, y):
+        device = "cuda" if logits[0][0].is_cuda else "cpu"
+        scale = torch.tensor(1.).to(device).requires_grad_()
+        loss_1 = F.cross_entropy(logits[::2] * scale, y[::2])
+        loss_2 = F.cross_entropy(logits[1::2] * scale, y[1::2])
+        grad_1 = autograd.grad(loss_1, [scale], create_graph=True)[0]
+        grad_2 = autograd.grad(loss_2, [scale], create_graph=True)[0]
+        result = torch.sum(grad_1 * grad_2)
+        return result
+
+    def update(self, minibatches, unlabeled=None):
+        device = "cuda" if minibatches[0][0].is_cuda else "cpu"
+        penalty_weight = (self.hparams['irm_lambda'] if self.update_count
+                          >= self.hparams['irm_penalty_anneal_iters'] else
+                          1.0)
+        nll = 0.
+        penalty = 0.
+
+        all_x = torch.cat([x for x, y in minibatches])
+        all_logits = self.network(all_x)
+        all_logits_idx = 0
+        for i, (x, y) in enumerate(minibatches):
+            logits = all_logits[all_logits_idx:all_logits_idx + x.shape[0]]
+            all_logits_idx += x.shape[0]
+            nll += F.cross_entropy(logits, y)
+            penalty += self._irm_penalty(logits, y)
+        nll /= len(minibatches)
+        penalty /= len(minibatches)
+        loss = nll + (penalty_weight * penalty)
+
+        if self.update_count == self.hparams['irm_penalty_anneal_iters']:
+            # Reset Adam, because it doesn't like the sharp jump in gradient
+            # magnitudes that happens at this step.
+            self.optimizer = torch.optim.Adam(
+                self.network.parameters(),
+                lr=self.hparams["lr"],
+                weight_decay=self.hparams['weight_decay'])
+
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+
+        self.update_count += 1
+        return {'loss': loss.item(), 'nll': nll.item(),
+            'penalty': penalty.item()}
+
+class Mixup(ERM):
+    """
+    Mixup of minibatches from different domains
+    https://arxiv.org/pdf/2001.00677.pdf
+    https://arxiv.org/pdf/1912.01805.pdf
+    """
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(Mixup, self).__init__(input_shape, num_classes, num_domains,
+                                    hparams)
+
+    def update(self, minibatches, unlabeled=None):
+        objective = 0
+
+        if self.hparams["model"]:
+            tmp = []
+            for minibatch in minibatches:
+                embedding = self.featurizer(minibatch[0])
+                tmp.append((embedding, minibatch[1]))
+            minibatches = tmp
+
+        for (xi, yi), (xj, yj) in random_pairs_of_minibatches(minibatches):
+            lam = np.random.beta(self.hparams["mixup_alpha"],
+                                 self.hparams["mixup_alpha"])
+            
+            if self.hparams["model"]:
+                # with torch.no_grad():
+                #     x = lam * xi + (1 - lam) * xj
+                x = lam * xi + (1 - lam) * xj
+                predictions = self.classifier(x)
+            else:
+                x = lam * xi + (1 - lam) * xj
+                predictions = self.predict(x)
+
+            objective += lam * F.cross_entropy(predictions, yi)
+            objective += (1 - lam) * F.cross_entropy(predictions, yj)
+
+        objective /= len(minibatches)
+
+        self.optimizer.zero_grad()
+        objective.backward()
+        self.optimizer.step()
+
+        return {'loss': objective.item()}
+
+
+class GroupDRO(ERM):
+    """
+    Robust ERM minimizes the error at the worst minibatch
+    Algorithm 1 from [https://arxiv.org/pdf/1911.08731.pdf]
+    """
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(GroupDRO, self).__init__(input_shape, num_classes, num_domains,
+                                        hparams)
+        self.register_buffer("q", torch.Tensor())
+
+    def update(self, minibatches, unlabeled=None):
+        device = "cuda" if minibatches[0][0].is_cuda else "cpu"
+
+        if not len(self.q):
+            self.q = torch.ones(len(minibatches)).to(device)
+
+        losses = torch.zeros(len(minibatches)).to(device)
+
+        for m in range(len(minibatches)):
+            x, y = minibatches[m]
+            losses[m] = F.cross_entropy(self.predict(x), y)
+            self.q[m] *= (self.hparams["groupdro_eta"] * losses[m].data).exp()
+
+        self.q /= self.q.sum()
+
+        loss = torch.dot(losses, self.q)
+
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+
+        return {'loss': loss.item()}
+    
+class LISA(ERM):
+    """
+    Improving Out-of-Distribution Robustness via Selective Augmentation [https://arxiv.org/pdf/2201.00299.pdf]
+
+    Adopt from [https://github.com/YyzHarry/SubpopBench/tree/main]
+    """
+    def __init__(self,  input_shape, num_classes, num_domains,  hparams, data_type='text'):
+        super().__init__(input_shape, num_classes, num_domains, hparams)
+        self.data_type=data_type
+        self.num_classes = num_classes
+
+    def _to_ohe(self, y):
+        return F.one_hot(y, num_classes=self.num_classes)
+
+    def _lisa_mixup_data(self, s, a, x, y, alpha):
+        if (not self.data_type == "images") or self.hparams['LISA_mixup_method'] == 'mixup':
+            fn = self._mix_up
+        elif self.hparams['LISA_mixup_method'] == 'cutmix':
+            fn = self._cut_mix_up
+
+        all_mix_x, all_mix_y = [], []
+        bs = len(x)
+        # repeat until enough samples
+        while sum(list(map(len, all_mix_x))) < bs:
+            start_len = sum(list(map(len, all_mix_x)))
+            # same label, mixup between attributes
+            if s:
+                # can't do intra-label mixup with only one attribute
+                if len(torch.unique(a)) < 2:
+                    return x, y
+
+                for y_i in range(self.num_classes):
+                    mask = y[:, y_i].squeeze().bool().to(y.device)
+                    x_i, y_i, a_i = x[mask], y[mask], a[mask]
+                    unique_a_is = torch.unique(a_i)
+                    if len(unique_a_is) < 2:
+                        continue
+
+                    # if there are multiple attributes, choose a random pair
+                    a_i1, a_i2 = unique_a_is[torch.randperm(len(unique_a_is))][:2]
+                    mask2_1 = a_i == a_i1
+                    mask2_2 = a_i == a_i2
+                    all_mix_x_i, all_mix_y_i = fn(alpha, x_i[mask2_1], x_i[mask2_2], y_i[mask2_1], y_i[mask2_2])
+                    all_mix_x.append(all_mix_x_i)
+                    all_mix_y.append(all_mix_y_i)
+
+            # same attribute, mixup between labels
+            else:
+                # can't do intra-attribute mixup with only one label
+                if len(y.sum(axis=0).nonzero()) < 2:
+                    return x, y
+
+                for a_i in torch.unique(a):
+                    mask = a == a_i
+                    x_i, y_i = x[mask], y[mask]
+                    unique_y_is = y_i.sum(axis=0).nonzero()
+                    if len(unique_y_is) < 2:
+                        continue
+
+                    # if there are multiple labels, choose a random pair
+                    y_i1, y_i2 = unique_y_is[torch.randperm(len(unique_y_is))][:2] 
+                    mask2_1 = y_i[:, y_i1].squeeze().bool()
+                    mask2_2 = y_i[:, y_i2].squeeze().bool()
+                    all_mix_x_i, all_mix_y_i = fn(alpha, x_i[mask2_1], x_i[mask2_2], y_i[mask2_1], y_i[mask2_2])
+                    all_mix_x.append(all_mix_x_i)
+                    all_mix_y.append(all_mix_y_i)
+
+            end_len = sum(list(map(len, all_mix_x)))
+            # each attribute only has one unique label
+            if end_len == start_len:
+                return x, y
+
+        all_mix_x = torch.cat(all_mix_x, dim=0)
+        all_mix_y = torch.cat(all_mix_y, dim=0)
+
+        shuffle_idx = torch.randperm(len(all_mix_x))
+        return all_mix_x[shuffle_idx][:bs], all_mix_y[shuffle_idx][:bs]
+
+    @staticmethod
+    def _rand_bbox(size, lam):
+        W = size[2]
+        H = size[3]
+        cut_rat = np.sqrt(1. - lam)
+        cut_w = np.int(W * cut_rat)
+        cut_h = np.int(H * cut_rat)
+
+        # uniform
+        cx = np.random.randint(W)
+        cy = np.random.randint(H)
+
+        bbx1 = np.clip(cx - cut_w // 2, 0, W)
+        bby1 = np.clip(cy - cut_h // 2, 0, H)
+        bbx2 = np.clip(cx + cut_w // 2, 0, W)
+        bby2 = np.clip(cy + cut_h // 2, 0, H)
+
+        return bbx1, bby1, bbx2, bby2
+
+    @staticmethod
+    def _mix_up(alpha, x1, x2, y1, y2):
+        # y1, y2 should be one-hot label, which means the shape of y1 and y2 should be [bsz, n_classes]
+        length = min(len(x1), len(x2))
+        x1 = x1[:length]
+        x2 = x2[:length]
+        y1 = y1[:length]
+        y2 = y2[:length]
+
+        n_classes = y1.shape[1]
+        bsz = len(x1)
+        l = np.random.beta(alpha, alpha, [bsz, 1])
+        if len(x1.shape) == 4:
+            l_x = np.tile(l[..., None, None], (1, *x1.shape[1:]))
+        else:
+            l_x = np.tile(l, (1, *x1.shape[1:]))
+        l_y = np.tile(l, [1, n_classes])
+
+        # mixed_input = l * x + (1 - l) * x2
+        mixed_x = torch.tensor(l_x, dtype=torch.float32).to(x1.device) * x1 + torch.tensor(1-l_x, dtype=torch.float32).to(x2.device) * x2
+        mixed_y = torch.tensor(l_y, dtype=torch.float32).to(y1.device) * y1 + torch.tensor(1-l_y, dtype=torch.float32).to(y2.device) * y2
+
+        return mixed_x, mixed_y
+
+    def _cut_mix_up(self, alpha, x1, x2, y1, y2):
+        length = min(len(x1), len(x2))
+        x1 = x1[:length]
+        x2 = x2[:length]
+        y1 = y1[:length]
+        y2 = y2[:length]
+
+        input = torch.cat([x1, x2])
+        target = torch.cat([y1, y2])
+
+        rand_index = torch.cat([torch.arange(len(y2)) + len(y1), torch.arange(len(y1))])
+
+        lam = np.random.beta(alpha, alpha)
+        target_a = target
+        target_b = target[rand_index]
+        bbx1, bby1, bbx2, bby2 = self._rand_bbox(input.size(), lam)
+        input[:, :, bbx1:bbx2, bby1:bby2] = input[rand_index, :, bbx1:bbx2, bby1:bby2]
+        # adjust lambda to exactly match pixel ratio
+        lam = 1 - ((bbx2 - bbx1) * (bby2 - bby1) / (input.size()[-1] * input.size()[-2]))
+
+        return input, lam * target_a + (1-lam) * target_b
+
+    def update(self, minibatches, unlabeled=None):
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+
+        all_z = []
+        cnt = [len(x) for x, y in minibatches]
+        for i, z in enumerate(cnt):
+            all_z.extend(i for _ in range(z))
+        all_z = torch.tensor(all_z, dtype=torch.long, device=all_y.device)
+        
+        s = np.random.random() <= self.hparams['LISA_p_sel']
+        y_ohe = self._to_ohe(all_y)
+
+        if self.data_type == "text":
+            feats = self.featurizer(all_x)
+            mixed_feats, mixed_y = self._lisa_mixup_data(s, all_z, feats, y_ohe, self.hparams["LISA_alpha"])
+            predictions = self.classifier(mixed_feats)
+        else:
+            mixed_x, mixed_y = self._lisa_mixup_data(s, all_z, all_x, y_ohe, self.hparams["LISA_alpha"])
+            predictions = self.predict(mixed_x)
+
+        mixed_y_float = mixed_y.type(torch.FloatTensor)
+        loss = F.cross_entropy(predictions, mixed_y_float.to(predictions.device))
+        
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+        return {'loss': loss.item()}
+    
+class AbstractMMD(ERM):
+    """
+    Perform ERM while matching the pair-wise domain feature distributions
+    using MMD (abstract class)
+    """
+    def __init__(self, input_shape, num_classes, num_domains, hparams, gaussian):
+        super(AbstractMMD, self).__init__(input_shape, num_classes, num_domains,
+                                  hparams)
+        if gaussian:
+            self.kernel_type = "gaussian"
+        else:
+            self.kernel_type = "mean_cov"
+
+    def my_cdist(self, x1, x2):
+        x1_norm = x1.pow(2).sum(dim=-1, keepdim=True)
+        x2_norm = x2.pow(2).sum(dim=-1, keepdim=True)
+        res = torch.addmm(x2_norm.transpose(-2, -1),
+                          x1,
+                          x2.transpose(-2, -1), alpha=-2).add_(x1_norm)
+        return res.clamp_min_(1e-30)
+
+    def gaussian_kernel(self, x, y, gamma=[0.001, 0.01, 0.1, 1, 10, 100,
+                                           1000]):
+        D = self.my_cdist(x, y)
+        K = torch.zeros_like(D)
+
+        for g in gamma:
+            K.add_(torch.exp(D.mul(-g)))
+
+        return K
+
+    def mmd(self, x, y):
+        if self.kernel_type == "gaussian":
+            Kxx = self.gaussian_kernel(x, x).mean()
+            Kyy = self.gaussian_kernel(y, y).mean()
+            Kxy = self.gaussian_kernel(x, y).mean()
+            return Kxx + Kyy - 2 * Kxy
+        else:
+            mean_x = x.mean(0, keepdim=True)
+            mean_y = y.mean(0, keepdim=True)
+            cent_x = x - mean_x
+            cent_y = y - mean_y
+            cova_x = (cent_x.t() @ cent_x) / (len(x) - 1)
+            cova_y = (cent_y.t() @ cent_y) / (len(y) - 1)
+
+            mean_diff = (mean_x - mean_y).pow(2).mean()
+            cova_diff = (cova_x - cova_y).pow(2).mean()
+
+            return mean_diff + cova_diff
+
+    def update(self, minibatches, unlabeled=None):
+        objective = 0
+        penalty = 0
+        nmb = len(minibatches)
+
+        features = [self.featurizer(xi) for xi, _ in minibatches]
+        classifs = [self.classifier(fi) for fi in features]
+        targets = [yi for _, yi in minibatches]
+
+        for i in range(nmb):
+            objective += F.cross_entropy(classifs[i], targets[i])
+            for j in range(i + 1, nmb):
+                penalty += self.mmd(features[i], features[j])
+
+        objective /= nmb
+        if nmb > 1:
+            penalty /= (nmb * (nmb - 1) / 2)
+
+        self.optimizer.zero_grad()
+        (objective + (self.hparams['mmd_gamma']*penalty)).backward()
+        self.optimizer.step()
+
+        if torch.is_tensor(penalty):
+            penalty = penalty.item()
+
+        return {'loss': objective.item(), 'penalty': penalty}
+
+
+class MMD(AbstractMMD):
+    """
+    MMD using Gaussian kernel
+    """
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(MMD, self).__init__(input_shape, num_classes,
+                                          num_domains, hparams, gaussian=True)
+
+
+class CORAL(AbstractMMD):
+    """
+    MMD using mean and covariance difference
+    """
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(CORAL, self).__init__(input_shape, num_classes,
+                                         num_domains, hparams, gaussian=False)
+
+

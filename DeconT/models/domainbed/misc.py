@@ -1,0 +1,254 @@
+import torch
+from torchmetrics.classification import CalibrationError, F1Score, Accuracy, AveragePrecision
+import numpy as np
+import hashlib
+import sys
+from collections import OrderedDict
+from numbers import Number
+import operator
+
+class Tee:
+    def __init__(self, fname, mode="a"):
+        self.stdout = sys.stdout
+        self.file = open(fname, mode)
+
+    def write(self, message):
+        self.stdout.write(message)
+        self.file.write(message)
+        self.flush()
+
+    def flush(self):
+        self.stdout.flush()
+        self.file.flush()
+
+def seed_hash(*args):
+    """
+    Derive an integer hash from all args, for use as a random seed.
+    """
+    args_str = str(args)
+    return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2**31)
+
+def accuracy(network, loader, weights, device):
+    correct = 0
+    total = 0
+    weights_offset = 0
+
+    network.eval()
+    with torch.no_grad():
+        for x, y in loader:
+            x = x.to(device)
+            y = y.to(device)
+            p = network.predict(x)
+            if weights is None:
+                batch_weights = torch.ones(len(x))
+            else:
+                batch_weights = weights[weights_offset : weights_offset + len(x)]
+                weights_offset += len(x)
+            batch_weights = batch_weights.to(device)
+            if p.size(1) == 1:
+                correct += (p.gt(0).eq(y).float() * batch_weights.view(-1, 1)).sum().item()
+            else:
+                correct += (p.argmax(1).eq(y).float() * batch_weights).sum().item()
+            total += batch_weights.sum().item()
+    network.train()
+
+    return correct / total
+
+def tokenize_and_stack(x, tokenizer):
+    def encode(texts):
+        encoded = tokenizer(
+            texts,
+            padding="max_length",
+            truncation=True,
+            max_length=256,
+            return_tensors='pt'
+        )
+        input_ids = encoded['input_ids'].unsqueeze(-1)      # (B, 256, 1)
+        attention_mask = encoded['attention_mask'].unsqueeze(-1)  # (B, 256, 1)
+        return torch.cat([input_ids, attention_mask], dim=-1).squeeze()     # (B, 256, 2)
+
+    if all(isinstance(s, str) for s in x):
+        x = encode(x)  # (B, 256, 2)
+    else:
+        x = torch.cat(
+            [encode(group).unsqueeze(1) for group in x],  # (B, 1, 256, 2)
+            dim=1                                          # concat over group dimension
+        ).squeeze()    # (B, G, 256, 2)
+    
+    return x
+
+def evaluate_tokenization(ids, device, logits, labels, num_classes):
+    with torch.no_grad():
+        all_logits = logits[ids].to(device)
+        all_preds = all_logits.argmax(1)
+        all_labels = labels[ids].to(device)
+        
+        if num_classes <= 2:
+            accuracy = Accuracy(task='binary').to(device)
+            f1 = F1Score(task='binary', zero_division=1.0).to(device)
+            ece = CalibrationError(task='binary', n_bins=2, norm='l1').to(device)
+            auprc = AveragePrecision(task="binary")
+            all_logits = all_logits[:, 1]
+        else:
+            accuracy = Accuracy(task='multiclass', num_classes=num_classes).to(device)
+            f1 = F1Score(task='multiclass', num_classes=num_classes, average='macro', zero_division=1.0).to(device)
+            ece = CalibrationError(task='multiclass', num_classes=num_classes, n_bins=num_classes, norm='l1').to(device)
+            auprc = AveragePrecision(task="multiclass", num_classes=num_classes, average='macro')
+        acc = accuracy(all_labels, all_preds).item()
+        f1_score = f1(all_labels, all_preds).item()
+        ece_score = ece(all_logits, all_labels).item()
+        auprc_score = auprc(all_logits, all_labels).item()
+    return acc, f1_score, ece_score, auprc_score
+
+def get_prediction_mapping(network, loader, device):
+    all_logits = []
+    all_labels = []
+    network.eval()
+    with torch.no_grad():
+        for x, label in loader:
+            x = x.to(device)
+            p = network.predict(x)
+            all_logits.append(p)
+            all_labels.append(label)
+    network.train()
+    all_logits = torch.cat(all_logits, dim=0)
+    all_labels = torch.cat(all_labels, dim=0)
+    return all_logits, all_labels
+
+def print_row(row, colwidth=10, latex=False):
+    if latex:
+        sep = " & "
+        end_ = "\\\\"
+    else:
+        sep = "  "
+        end_ = ""
+
+    def format_val(x):
+        if np.issubdtype(type(x), np.floating):
+            x = "{:.3f}".format(x)
+        return str(x).ljust(colwidth)[:colwidth]
+    print(sep.join([format_val(x) for x in row]), end_)
+
+
+class _InfiniteSampler(torch.utils.data.Sampler):
+    """Wraps another Sampler to yield an infinite stream."""
+    def __init__(self, sampler):
+        self.sampler = sampler
+
+    def __iter__(self):
+        while True:
+            for batch in self.sampler:
+                yield batch
+
+class InfiniteDataLoader:
+    def __init__(self, dataset, weights, batch_size, num_workers):
+        super().__init__()
+
+        if weights is not None:
+            sampler = torch.utils.data.WeightedRandomSampler(weights,
+                replacement=True,
+                num_samples=batch_size)
+        else:
+            sampler = torch.utils.data.RandomSampler(dataset,
+                replacement=True)
+
+        if weights == None:
+            weights = torch.ones(len(dataset))
+
+        batch_sampler = torch.utils.data.BatchSampler(
+            sampler,
+            batch_size=batch_size,
+            drop_last=True)
+
+        self._infinite_iterator = iter(torch.utils.data.DataLoader(
+            dataset,
+            num_workers=num_workers,
+            batch_sampler=_InfiniteSampler(batch_sampler)
+        ))
+
+    def __iter__(self):
+        while True:
+            yield next(self._infinite_iterator)
+
+    def __len__(self):
+        raise ValueError
+
+
+class FastDataLoader:
+    """DataLoader wrapper with slightly improved speed by not respawning worker
+    processes at every epoch."""
+    def __init__(self, dataset, batch_size, num_workers):
+        super().__init__()
+
+        batch_sampler = torch.utils.data.BatchSampler(
+            torch.utils.data.RandomSampler(dataset, replacement=False),
+            batch_size=batch_size,
+            drop_last=False
+        )
+
+        self._infinite_iterator = iter(torch.utils.data.DataLoader(
+            dataset,
+            num_workers=num_workers,
+            batch_sampler=_InfiniteSampler(batch_sampler)
+        ))
+
+        self._length = len(batch_sampler)
+
+    def __iter__(self):
+        for _ in range(len(self)):
+            yield next(self._infinite_iterator)
+
+    def __len__(self):
+        return self._length
+    
+class ParamDict(OrderedDict):
+    """Code adapted from https://github.com/Alok/rl_implementations/tree/master/reptile.
+    A dictionary where the values are Tensors, meant to represent weights of
+    a model. This subclass lets you perform arithmetic on weights directly."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, *kwargs)
+
+    def _prototype(self, other, op):
+        if isinstance(other, Number):
+            return ParamDict({k: op(v, other) for k, v in self.items()})
+        elif isinstance(other, dict):
+            return ParamDict({k: op(self[k], other[k]) for k in self})
+        else:
+            raise NotImplementedError
+
+    def __add__(self, other):
+        return self._prototype(other, operator.add)
+
+    def __rmul__(self, other):
+        return self._prototype(other, operator.mul)
+
+    __mul__ = __rmul__
+
+    def __neg__(self):
+        return ParamDict({k: -v for k, v in self.items()})
+
+    def __rsub__(self, other):
+        # a- b := a + (-b)
+        return self.__add__(other.__neg__())
+
+    __sub__ = __rsub__
+
+    def __truediv__(self, other):
+        return self._prototype(other, operator.truediv)
+    
+def random_pairs_of_minibatches(minibatches):
+    perm = torch.randperm(len(minibatches)).tolist()
+    pairs = []
+
+    for i in range(len(minibatches)):
+        j = i + 1 if i < (len(minibatches) - 1) else 0
+
+        xi, yi = minibatches[perm[i]][0], minibatches[perm[i]][1]
+        xj, yj = minibatches[perm[j]][0], minibatches[perm[j]][1]
+
+        min_n = min(len(xi), len(xj))
+
+        pairs.append(((xi[:min_n], yi[:min_n]), (xj[:min_n], yj[:min_n])))
+
+    return pairs

@@ -2,7 +2,7 @@ from DeconT.models.statistical.backdoor import BackDoorAdjust
 from DeconT.evaluation.shift_eval import ShiftEval
 from DeconT.preprocessing.data_generator import cf_split_fixed_train
 from DeconT.models.filters.weights_filter import DualFilter
-
+from DeconT.models.domainbed.trainer import TrainConfig, Trainer
 
 import argparse
 
@@ -37,7 +37,14 @@ def main(args):
 
         model.train_and_debias(train_df, val_df, num_epochs=1,
                     mask_ratio=0.15, mask_type = 'A')
-       
+        
+    else:
+        config = TrainConfig(algorithm=args.model_type,
+                                steps=500,
+                                checkpoint_freq=50)
+        model = Trainer(config=config)
+        model.train_and_debias(train_df, val_df)
+
 
     evaluator = ShiftEval(
         model = model,
