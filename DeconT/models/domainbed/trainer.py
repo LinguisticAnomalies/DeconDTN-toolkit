@@ -95,9 +95,9 @@ class Trainer():
             print('\t{}: {}'.format(k, v))
 
         if args.hparams_seed == 0:
-            hparams = hparams_registry.default_hparams(args.algorithm)
+            hparams = hparams_registry.default_hparams(args.algorithm, args.dataset)
         else:
-            hparams = hparams_registry.random_hparams(args.algorithm,
+            hparams = hparams_registry.random_hparams(args.algorithm, args.dataset,
                 misc.seed_hash(args.hparams_seed, args.trial_seed))
         if args.hparams:
             hparams.update(args.hparams)
