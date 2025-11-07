@@ -281,6 +281,8 @@ def cf_split_fixed_train(
                                         save=False, base_data=(train_data[train_data['confounder'] == 0], train_data[train_data['confounder'] == 1]))
         val_generator.generate_dataset()
         val_df = val_generator.datasets["test"].reset_index(drop=True)
+        train_data = val_generator.datasets["train"].reset_index(drop=True)
+
 
         if verbose:
             for key, val in test_seq.items():
