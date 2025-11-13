@@ -260,8 +260,12 @@ class Trainer():
 
         state_dict = {}
         for k, v in model_dict['model_dict'].items():
-            if k.startswith(args.algorithm + "."):
-                new_k = k[len("gpt."):]  # remove the prefix
+            if args.algorithm == "GroupDRO" and k == 'q':
+                continue
+            elif args.algorithm == "Fish" and not k.startswith("network.net"):
+                continue
+            elif k.startswith(args.algorithm + "."):
+                new_k = k[len(args.algorithm + 1):]  # remove the prefix
             else:
                 new_k = k
             state_dict[new_k] = v
