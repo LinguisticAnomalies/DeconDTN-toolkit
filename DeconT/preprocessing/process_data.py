@@ -28,7 +28,7 @@ def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
         shac_path = pathlib.Path(__file__).parent.parent / "example_data" / "processed_SHAC.csv" 
         df_shac = pd.read_csv(shac_path)
         location_map = {'uw': 0, 'mimic': 1}
-        df_shac['location'] = df_shac["location"].replace(location_map)
+        df_shac['location'] = df_shac["location"].apply(lambda x: location_map[x])
         df_shac['label'] = df_shac['Drug'].astype(int)
         df_shac = df_shac[['text', 'label', 'location', 'id']]
         df_uw = df_shac.query("location==0").reset_index(drop=True)
