@@ -2,6 +2,7 @@ import torch
 from torch import nn
 import torch.nn.functional as F
 from transformers import AutoModel
+import copy
 
 def Classifier(in_features, out_features, is_nonlinear=False):
     if is_nonlinear:
@@ -69,3 +70,23 @@ class SentenceBERT(torch.nn.Module):
         # Normalize embeddings
         sentence_embeddings = F.normalize(sentence_embeddings, p=2, dim=1)
         return sentence_embeddings
+    
+class WholeFish(nn.Module):
+    def __init__(self, input_shape, num_classes, hparams, weights=None):
+        super(WholeFish, self).__init__()
+        featurizer = Featurizer(input_shape, hparams)
+        classifier = Classifier(
+            featurizer.n_outputs,
+            num_classes,
+            hparams['nonlinear_classifier'])
+        self.net = nn.Sequential(
+            featurizer, classifier
+        )
+        if weights is not None:
+            self.load_state_dict(copy.deepcopy(weights))
+
+    def reset_weights(self, weights):
+        self.load_state_dict(copy.deepcopy(weights))
+
+    def forward(self, x):
+        return self.net(x)
