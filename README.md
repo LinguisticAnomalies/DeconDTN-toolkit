@@ -115,7 +115,11 @@ The evaluation process generates visualizations showing model performance across
 
 ---
 
-# Benchmark various methods on SHAC dataset
+# Benchmark various methods
+Experimental setting: 
+- dataset: SHAC
+- $\alpha_{train}$: 0.25
+- testsize: 300
 ![Benchmark on SHAC](assets/shift_eval.png)
 
 
