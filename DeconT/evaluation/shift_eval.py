@@ -72,7 +72,8 @@ class ShiftEval:
 
     def _eval_point(self, model, test_df):  
         # get index of test_df
-        remaining_test_df = test_df[~test_df.index.isin(self.passed_instances.keys())]
+        curr_df = test_df.copy()
+        remaining_test_df = curr_df[~curr_df.index.isin(self.passed_instances.keys())]
 
         if not remaining_test_df.empty:
             # drop duplicates by index
@@ -86,10 +87,10 @@ class ShiftEval:
         # extract key and prob from the dictionary and merge it with test_df
 
         prob_map = {idx: prob.item() for idx, prob in self.passed_instances.items() if idx in test_df.index}
-        test_df['prob'] = test_df.index.map(prob_map)
-        y_true = test_df[self.label_col]
-        y_prob = test_df['prob']
-        metrics = calculate_metrics(y_true, y_prob, test_df[self.confounder_col])
+        curr_df['prob'] = curr_df.index.map(prob_map)
+        y_true = curr_df[self.label_col]
+        y_prob = curr_df['prob']
+        metrics = calculate_metrics(y_true, y_prob, curr_df[self.confounder_col])
 
         return metrics
     
@@ -129,6 +130,7 @@ def calculate_metrics(y_true, y_prob, group, f1_cutoff=0.5):
     y_label = (y_prob > f1_cutoff).astype(int)
     auprc = metrics.average_precision_score(y_true=y_true, y_score=y_prob)
     auroc = metrics.roc_auc_score(y_true=y_true, y_score=y_prob)
+    accuracy = metrics.accuracy_score(y_true=y_true, y_pred=y_label)
 
     t_vanilla = metrics.precision_recall_fscore_support(
         y_true=y_true,
@@ -157,6 +159,7 @@ def calculate_metrics(y_true, y_prob, group, f1_cutoff=0.5):
 
     
     ret = {
+        "accuracy": accuracy,
         "auprc": auprc,
         "auroc": auroc,
         "precision": precision,

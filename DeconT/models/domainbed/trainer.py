@@ -289,7 +289,7 @@ class Trainer():
                 p = algorithm.predict(x)
                 all_logits.append(p)
                 all_labels.append(label)
-        all_logits = torch.cat(all_logits, dim=0).cpu().numpy().ravel()
+        all_logits = torch.cat(all_logits, dim=0)[:,1].cpu().numpy()
         all_probs = 1 / (1 + np.exp(-all_logits))
         all_labels = torch.cat(all_labels, dim=0).cpu().numpy().ravel()
         return all_probs
