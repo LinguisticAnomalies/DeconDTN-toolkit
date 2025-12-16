@@ -22,7 +22,7 @@ def main(args):
         min_samples=1,
         verbose=True,
     )
-    if args.model_type == "backdoor":
+    if args.algorithm == "backdoor":
         model = BackDoorAdjust(
             label="target",
             domain_col="confounder",
@@ -32,16 +32,17 @@ def main(args):
     
         model.train_and_debias(train_df, backdoor=True)
     
-    elif args.model_type == "dual_filter":
+    elif args.algorithm == "dual_filter":
         model = DualFilter("bert-base-uncased")
 
         model.train_and_debias(train_df, val_df, num_epochs=1,
                     mask_ratio=0.15, mask_type = 'A')
         
     else:
-        config = TrainConfig(algorithm=args.model_type,
+        config = TrainConfig(algorithm=args.algorithm,
                                 steps=500,
                                 checkpoint_freq=50)
+        config["hparams"].update({"model_id": args.model})
         model = Trainer(config=config)
         model.train_and_debias(train_df, val_df)
 
@@ -58,7 +59,8 @@ def main(args):
 if __name__ == "__main__":
 
     argparser = argparse.ArgumentParser()
-    argparser.add_argument("--model_type", type=str, default='backdoor')
+    argparser.add_argument("--algorithm", type=str, default='backdoor')
+    argparser.add_argument("--model", type=str, default='google-bert/bert-base-uncased')
 
 
     args = argparser.parse_args()
