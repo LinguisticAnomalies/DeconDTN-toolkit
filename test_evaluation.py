@@ -3,7 +3,7 @@ from DeconT.evaluation.shift_eval import ShiftEval
 from DeconT.preprocessing.data_generator import cf_split_fixed_train
 from DeconT.models.filters.weights_filter import DualFilter
 from DeconT.models.domainbed.trainer import TrainConfig, Trainer
-
+import json
 import argparse
 
 
@@ -41,7 +41,8 @@ def main(args):
     else:
         config = TrainConfig(algorithm=args.algorithm,
                                 steps=500,
-                                checkpoint_freq=50)
+                                checkpoint_freq=50,
+                                hparams=json.loads(args.hparams))
         config["hparams"].update({"model_id": args.model})
         model = Trainer(config=config)
         model.train_and_debias(train_df, val_df)
@@ -61,7 +62,7 @@ if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
     argparser.add_argument("--algorithm", type=str, default='backdoor')
     argparser.add_argument("--model", type=str, default='google-bert/bert-base-uncased')
-
+    argparser.add_argument('--hparams', type=str, help='JSON-serialized hparams dict')
 
     args = argparser.parse_args()
 
