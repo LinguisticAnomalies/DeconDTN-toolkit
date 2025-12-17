@@ -17,10 +17,11 @@ def Classifier(in_features, out_features, is_nonlinear=False):
 
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
-    if hparams['model_id'].startswith("sentence-transformers"):
-        return SentenceBERT(hparams['model_id'])
-    else:
-        raise NotImplementedError
+    # if hparams['model_id'].startswith("sentence-transformers"):
+    #     return SentenceBERT(hparams['model_id'])
+    # else:
+    #     raise NotImplementedError
+    return SentenceBERT(hparams['model_id'])
     
 class MLP(nn.Module):
     """Just  an MLP"""
