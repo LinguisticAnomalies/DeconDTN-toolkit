@@ -17,14 +17,61 @@ This toolkit is developed for researchers working on addressing confounding effe
 - pip (Python package installer)
 
 ## Environment Management
-We recommend using virtual environments to avoid conflicts:
+
+We **strongly recommend** using virtual environments to isolate dependencies and avoid conflicts. Choose one of the following options:
+
+### Option 1: uv (**Recommended**)
+uv is a fast Python package installer and resolver written in Rust, developed by Astral. It's 10-100x faster than pip.
 
 ```bash
-# Using conda
+# Install uv if not already installed
+# On Linux/Mac:
+curl -LsSf https://astral.sh/uv/install.sh | sh
+# On Windows:
+# powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+# Create virtual environment
+uv venv dedtn-env
+source dedtn-env/bin/activate  # On Linux/Mac
+# dedtn-env\Scripts\activate  # On Windows
+
+# Install the package in editable mode (for development)
+uv pip install -e .
+```
+
+### Option 2: Conda
+Conda is ideal for managing complex dependencies, especially with CUDA/PyTorch installations. It provides both package and environment management.
+
+```bash
+# Create environment with Python 3.12
 conda create -n dedtn-tool python=3.12
 conda activate dedtn-tool
 
+# Install the package in editable mode
 pip install -e .
+```
+
+### Option 3: venv (Python Built-in)
+venv is Python's built-in virtual environment tool - lightweight and requires no additional installation. Good for standard Python projects.
+
+```bash
+# Create virtual environment
+python -m venv dedtn-env
+
+# Activate environment
+# On Linux/Mac:
+source dedtn-env/bin/activate
+# On Windows:
+# dedtn-env\Scripts\activate
+
+# Install the package
+pip install -e .
+```
+
+
+**Note:** After activating your chosen environment, you can verify the installation with:
+```bash
+python -c "import DeconT; print('DeconDTN-Toolkit installed successfully!')"
 ``` 
 
 # Preprocessing
