@@ -40,10 +40,10 @@ def main(args):
         
     else:
         config = TrainConfig(algorithm=args.algorithm,
+                                model_id= args.model,
                                 steps=500,
                                 checkpoint_freq=50,
-                                hparams=json.loads(args.hparams))
-        config["hparams"].update({"model_id": args.model})
+                                hparams=args.hparams)
         model = Trainer(config=config)
         model.train_and_debias(train_df, val_df)
 
@@ -62,7 +62,7 @@ if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
     argparser.add_argument("--algorithm", type=str, default='backdoor')
     argparser.add_argument("--model", type=str, default='google-bert/bert-base-uncased')
-    argparser.add_argument('--hparams', type=str, help='JSON-serialized hparams dict')
+    argparser.add_argument('--hparams', type=str, help='JSON-serialized hparams dict', default="")
 
     args = argparser.parse_args()
 

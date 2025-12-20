@@ -104,12 +104,12 @@ class Trainer():
 
         for domain in sorted(train_df[args.domain_col].unique()):
             train_df_domain = train_df[train_df[args.domain_col] == domain]
-            dataset_in = dataset.Textdataset(train_df_domain[args.text_col], train_df_domain[args.label_col], hparams["model_id"])
+            dataset_in = dataset.Textdataset(train_df_domain[args.text_col], train_df_domain[args.label_col], args.model_id)
             in_splits.append(dataset_in)
         
         for domain in sorted(val_df[args.domain_col].unique()):
             val_df_domain = val_df[val_df[args.domain_col] == domain]
-            dataset_in = dataset.Textdataset(val_df_domain[args.text_col], val_df_domain[args.label_col], hparams["model_id"])
+            dataset_in = dataset.Textdataset(val_df_domain[args.text_col], val_df_domain[args.label_col], args.model_id)
             out_splits.append(dataset_in)
 
 
@@ -136,7 +136,7 @@ class Trainer():
             for i in range(len(uda_splits))]
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-        algorithm = algorithm_class(None, args.num_classes, args.num_domain, hparams)
+        algorithm = algorithm_class(args.model_id, args.num_classes, args.num_domain, hparams)
 
         if args.algorithm_dict is not None:
             algorithm.load_state_dict(torch.load(args.algorithm_dict))
@@ -252,7 +252,7 @@ class Trainer():
         algorithm.load_state_dict(state_dict)
         algorithm.to(device)
 
-        dataset_test = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], hparams["model_id"])
+        dataset_test = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
 
         test_loader = DataLoader(
             dataset=dataset_test,
