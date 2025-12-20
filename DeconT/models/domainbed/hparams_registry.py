@@ -189,6 +189,10 @@ def _hparams(algorithm, dataset, random_seed):
         else:
             _hparam('urm_discriminator_lr', 5e-5, lambda r: 10**r.uniform(-6, -4.5))
 
+    elif algorithm == 'LISA':
+        _hparam('LISA_alpha', 2., lambda r: 10**r.uniform(-1, 1))
+        _hparam('LISA_p_sel', 0.5, lambda r: r.uniform(0, 1))
+        _hparam('LISA_mixup_method', 'mixup', lambda r: r.choice(['mixup', 'cutmix']))
 
     if algorithm == "ADRMX":
         _hparam('cnt_lambda', 1.0, lambda r: r.choice([1.0]))
@@ -250,10 +254,6 @@ def _hparams(algorithm, dataset, random_seed):
     elif algorithm in ['DANN', 'CDANN']:
         _hparam('weight_decay_g', 0., lambda r: 10**r.uniform(-6, -2))
 
-    if algorithm == 'LISA':
-        _hparam('LISA_alpha', 2., lambda r: 10**r.uniform(-1, 1))
-        _hparam('LISA_p_sel', 0.5, lambda r: r.uniform(0, 1))
-        _hparam('LISA_mixup_method', 'mixup', lambda r: r.choice(['mixup', 'cutmix']))
 
     return hparams
 
