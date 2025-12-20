@@ -10,6 +10,8 @@ from DeconT.models.domainbed.misc import random_pairs_of_minibatches, ParamDict
 
 ALGORITHMS = [
     "ERM"
+    "UpSampling"
+    "DownSampling"
     "IRM"
     "GroupDRO"
     "MTL"
@@ -20,7 +22,7 @@ ALGORITHMS = [
     "DANN"
     "CDANN"
     "Mixup"
-    "LISA",
+    "LISA"
 ]
 
 def get_algorithm_class(algorithm_name):
@@ -88,6 +90,20 @@ class ERM(Algorithm):
     def predict(self, x):
         return self.network(x)
 
+class UpSampling(ERM):
+    """Up Sampling"""
+
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(UpSampling, self).__init__(model_id, num_classes, num_domains,
+                                  hparams)
+        
+class DownSampling(ERM):
+    """Down Sampling"""
+
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(DownSampling, self).__init__(model_id, num_classes, num_domains,
+                                  hparams)
+    
 class Fish(Algorithm):
     """
     Implementation of Fish, as seen in Gradient Matching for Domain

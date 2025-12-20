@@ -28,3 +28,45 @@ class Textdataset(Dataset):
         text = self.texts.iloc[idx, :].tolist()
         text = misc.tokenize_and_stack(text, self.tokenizer)
         return text, self.labels[idx]
+
+def get_attribute_label_cnt(data: pd.DataFrame, attribute_col: str, label_col: str) -> np.array:
+        n_attribute = len(data[attribute_col].unique())
+        n_label = len(data[attribute_col].unique())
+        attribute_label_cnt = np.zeros((n_attribute, n_label))
+        for attribute in sorted(data[attribute_col].unique()):
+            for label in sorted(data[label_col].unique()):
+                attribute_label_cnt[attribute][label] = len(
+                    data[(data[attribute_col] == attribute) & (data[label_col] == label)])
+        return attribute_label_cnt
+
+def rebalance_attribute_label_distribution(
+    data: pd.DataFrame,
+    attribute_col: str,
+    label_col: str,
+    mode: str = "down_sampling"
+) -> pd.DataFrame:
+    assert mode in {"up_sampling", "down_sampling"}
+
+    cnt = get_attribute_label_cnt(data, attribute_col, label_col)
+    non_zero_cnt = cnt[cnt > 0]
+
+    target = int(non_zero_cnt.max()) if mode == "up_sampling" else int(non_zero_cnt.min())
+
+    balanced_chunks = []
+
+    for attr in sorted(data[attribute_col].unique()):
+        for lab in sorted(data[label_col].unique()):
+            subset = data[
+                (data[attribute_col] == attr) &
+                (data[label_col] == lab)
+            ]
+            if len(subset) == 0:
+                continue
+            if mode == "up_sampling":
+                sampled = subset.sample(n=target, replace=True)
+            else:
+                sampled = subset.sample(n=target, replace=False)
+            balanced_chunks.append(sampled)
+
+    balanced_data = pd.concat(balanced_chunks, ignore_index=True)
+    return balanced_data

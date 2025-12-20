@@ -102,6 +102,13 @@ class Trainer():
         out_splits = []
         uda_splits = []
 
+        # Dataset sampling before training
+        if args.algorithm in ["UpSampling", "DownSampling"]:
+            if args.algorithm == "UpSampling":
+                train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "up_sampling")
+            else:
+                train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "down_sampling")
+
         for domain in sorted(train_df[args.domain_col].unique()):
             train_df_domain = train_df[train_df[args.domain_col] == domain]
             dataset_in = dataset.Textdataset(train_df_domain[args.text_col], train_df_domain[args.label_col], args.model_id)
