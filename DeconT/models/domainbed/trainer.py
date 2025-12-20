@@ -20,7 +20,8 @@ class TrainConfig(dict):
             "text_col": "text",
             "label_col": "target",
             "domain_col": "confounder",
-            "algorithm": "LISA",
+            "algorithm": "ERM",
+            "model_id": "google-bert/bert-base-uncased",
             "trial_seed": 0,
             "num_classes": 2,
             "num_domain": 2,
@@ -33,7 +34,7 @@ class TrainConfig(dict):
             "save_model_every_checkpoint": False,
             "algorithm_dict": None,
             "batch_size": 64,
-            "hparams": {"model_id": "sentence-transformers/all-MiniLM-L6-v2", "lr": 1e-5, 'weight_decay': 0},
+            "hparams": None,
             "hparams_seed": 0,
             "num_workers": 8,
         }
