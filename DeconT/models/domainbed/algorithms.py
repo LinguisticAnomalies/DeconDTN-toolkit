@@ -36,7 +36,7 @@ class Algorithm(torch.nn.Module):
     - update()
     - predict()
     """
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
+    def __init__(self, model_id, num_classes, num_domains, hparams):
         super(Algorithm, self).__init__()
         self.hparams = hparams
 
@@ -58,10 +58,10 @@ class ERM(Algorithm):
     Empirical Risk Minimization (ERM)
     """
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(ERM, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(ERM, self).__init__(model_id, num_classes, num_domains,
                                   hparams)
-        self.featurizer = networks.SentenceBERT(self.hparams.get('model_id', None))
+        self.featurizer = networks.Featurizer(model_id, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
             num_classes,
@@ -94,13 +94,13 @@ class Fish(Algorithm):
     Generalization, Shi et al. 2021.
     """
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(Fish, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(Fish, self).__init__(model_id, num_classes, num_domains,
                                    hparams)
-        self.input_shape = input_shape
+        self.model_id = model_id
         self.num_classes = num_classes
 
-        self.network = networks.WholeFish(input_shape, num_classes, hparams)
+        self.network = networks.WholeFish(model_id, num_classes, hparams)
         self.optimizer = torch.optim.Adam(
             self.network.parameters(),
             lr=self.hparams["lr"],
@@ -109,7 +109,7 @@ class Fish(Algorithm):
         self.optimizer_inner_state = None
 
     def create_clone(self, device):
-        self.network_inner = networks.WholeFish(self.input_shape, self.num_classes, self.hparams,
+        self.network_inner = networks.WholeFish(self.model_id, self.num_classes, self.hparams,
                                             weights=self.network.state_dict()).to(device)
         self.optimizer_inner = torch.optim.Adam(
             self.network_inner.parameters(),
@@ -150,10 +150,10 @@ class Fish(Algorithm):
 class AbstractDANN(Algorithm):
     """Domain-Adversarial Neural Networks (abstract class)"""
 
-    def __init__(self, input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains,
                  hparams, conditional, class_balance):
 
-        super(AbstractDANN, self).__init__(input_shape, num_classes, num_domains,
+        super(AbstractDANN, self).__init__(model_id, num_classes, num_domains,
                                   hparams)
 
         self.register_buffer('update_count', torch.tensor([0]))
@@ -161,7 +161,7 @@ class AbstractDANN(Algorithm):
         self.class_balance = class_balance
 
         # Algorithms
-        self.featurizer = networks.Featurizer(input_shape, self.hparams)
+        self.featurizer = networks.Featurizer(model_id, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
             num_classes,
@@ -239,23 +239,23 @@ class AbstractDANN(Algorithm):
 
 class DANN(AbstractDANN):
     """Unconditional DANN"""
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(DANN, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(DANN, self).__init__(model_id, num_classes, num_domains,
             hparams, conditional=False, class_balance=False)
 
 
 class CDANN(AbstractDANN):
     """Conditional DANN"""
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(CDANN, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(CDANN, self).__init__(model_id, num_classes, num_domains,
             hparams, conditional=True, class_balance=True)
 
 
 class IRM(ERM):
     """Invariant Risk Minimization"""
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(IRM, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(IRM, self).__init__(model_id, num_classes, num_domains,
                                   hparams)
         self.register_buffer('update_count', torch.tensor([0]))
 
@@ -312,8 +312,8 @@ class Mixup(ERM):
     https://arxiv.org/pdf/2001.00677.pdf
     https://arxiv.org/pdf/1912.01805.pdf
     """
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(Mixup, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(Mixup, self).__init__(model_id, num_classes, num_domains,
                                     hparams)
 
     def update(self, minibatches, unlabeled=None):
@@ -349,8 +349,8 @@ class GroupDRO(ERM):
     Robust ERM minimizes the error at the worst minibatch
     Algorithm 1 from [https://arxiv.org/pdf/1911.08731.pdf]
     """
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(GroupDRO, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(GroupDRO, self).__init__(model_id, num_classes, num_domains,
                                         hparams)
         self.register_buffer("q", None)
 
@@ -383,8 +383,8 @@ class LISA(ERM):
 
     Adopt from [https://github.com/YyzHarry/SubpopBench/tree/main]
     """
-    def __init__(self,  input_shape, num_classes, num_domains,  hparams, data_type='text'):
-        super().__init__(input_shape, num_classes, num_domains, hparams)
+    def __init__(self,  model_id, num_classes, num_domains,  hparams, data_type='text'):
+        super().__init__(model_id, num_classes, num_domains, hparams)
         self.data_type=data_type
         self.num_classes = num_classes
 
@@ -554,8 +554,8 @@ class AbstractMMD(ERM):
     Perform ERM while matching the pair-wise domain feature distributions
     using MMD (abstract class)
     """
-    def __init__(self, input_shape, num_classes, num_domains, hparams, gaussian):
-        super(AbstractMMD, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams, gaussian):
+        super(AbstractMMD, self).__init__(model_id, num_classes, num_domains,
                                   hparams)
         if gaussian:
             self.kernel_type = "gaussian"
@@ -632,8 +632,8 @@ class MMD(AbstractMMD):
     MMD using Gaussian kernel
     """
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(MMD, self).__init__(input_shape, num_classes,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(MMD, self).__init__(model_id, num_classes,
                                           num_domains, hparams, gaussian=True)
 
 
@@ -642,8 +642,8 @@ class CORAL(AbstractMMD):
     MMD using mean and covariance difference
     """
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(CORAL, self).__init__(input_shape, num_classes,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(CORAL, self).__init__(model_id, num_classes,
                                          num_domains, hparams, gaussian=False)
 
 
@@ -654,10 +654,10 @@ class MTL(Algorithm):
     (https://arxiv.org/abs/1711.07910)
     """
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(MTL, self).__init__(input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(MTL, self).__init__(model_id, num_classes, num_domains,
                                   hparams)
-        self.featurizer = networks.Featurizer(input_shape, self.hparams)
+        self.featurizer = networks.Featurizer(model_id, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs * 2,
             num_classes,
@@ -707,11 +707,11 @@ class AbstractCAD(Algorithm):
     from Optimal Representations for Covariate Shift <https://arxiv.org/abs/2201.00057>
     """
 
-    def __init__(self, input_shape, num_classes, num_domains,
+    def __init__(self, model_id, num_classes, num_domains,
                  hparams, is_conditional):
-        super(AbstractCAD, self).__init__(input_shape, num_classes, num_domains, hparams)
+        super(AbstractCAD, self).__init__(model_id, num_classes, num_domains, hparams)
 
-        self.featurizer = networks.Featurizer(input_shape, self.hparams)
+        self.featurizer = networks.Featurizer(model_id, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
             num_classes,
@@ -858,8 +858,8 @@ class CAD(AbstractCAD):
        - Require access to domain labels but not task labels
        """
 
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(CAD, self).__init__(input_shape, num_classes, num_domains, hparams, is_conditional=False)
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(CAD, self).__init__(model_id, num_classes, num_domains, hparams, is_conditional=False)
 
 
 class CondCAD(AbstractCAD):
@@ -869,5 +869,5 @@ class CondCAD(AbstractCAD):
     - Minimize I(D;Z|Y)
     - Require access to both domain labels and task labels
     """
-    def __init__(self, input_shape, num_classes, num_domains, hparams):
-        super(CondCAD, self).__init__(input_shape, num_classes, num_domains, hparams, is_conditional=True)
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(CondCAD, self).__init__(model_id, num_classes, num_domains, hparams, is_conditional=True)

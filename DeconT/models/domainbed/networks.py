@@ -15,13 +15,9 @@ def Classifier(in_features, out_features, is_nonlinear=False):
     else:
         return torch.nn.Linear(in_features, out_features)
 
-def Featurizer(input_shape, hparams):
+def Featurizer(model_id, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
-    # if hparams['model_id'].startswith("sentence-transformers"):
-    #     return SentenceBERT(hparams['model_id'])
-    # else:
-    #     raise NotImplementedError
-    return SentenceBERT(hparams['model_id'])
+    return SentenceBERT(model_id)
     
 class MLP(nn.Module):
     """Just  an MLP"""
@@ -73,9 +69,9 @@ class SentenceBERT(torch.nn.Module):
         return sentence_embeddings
     
 class WholeFish(nn.Module):
-    def __init__(self, input_shape, num_classes, hparams, weights=None):
+    def __init__(self, model_id, num_classes, hparams, weights=None):
         super(WholeFish, self).__init__()
-        featurizer = Featurizer(input_shape, hparams)
+        featurizer = Featurizer(model_id, hparams)
         classifier = Classifier(
             featurizer.n_outputs,
             num_classes,
