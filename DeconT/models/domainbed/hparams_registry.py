@@ -98,7 +98,10 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('groupdro_eta', 1e-2, lambda r: 10**r.uniform(-3, -1))
 
     elif algorithm == "MMD" or algorithm == "CORAL" or algorithm == "CausIRL_CORAL" or algorithm == "CausIRL_MMD":
-        _hparam('mmd_gamma', 1., lambda r: 10**r.uniform(-1, 1))
+        if dataset in ['SHAC']: 
+            _hparam('mmd_gamma', 0.5, lambda r: 10**r.uniform(-1, 0))
+        else:
+            _hparam('mmd_gamma', 1., lambda r: 10**r.uniform(-1, 1))
 
     elif algorithm == "MLDG":
         _hparam('mldg_beta', 1., lambda r: 10**r.uniform(-1, 1))
