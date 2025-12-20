@@ -13,27 +13,6 @@ import re
 from DeconT.models.domainbed import algorithms, misc, hparams_registry, dataset
 
 
-# class TrainConfig(dict):
-#     # data_dir: Optional[str] = None
-#     dataset: str = "SHAC"
-#     algorithm: str = "LISA"
-#     trial_seed: int = 0
-#     num_classes: int = 2
-#     seed: int = 0
-#     steps: Optional[int] = None
-#     checkpoint_freq: Optional[int] = None
-#     test_envs: List[int] = field(default_factory=lambda: [0])
-#     output_dir: str = "train_output"
-#     holdout_fraction: float = 0.2
-#     skip_model_save: bool = False
-#     save_model_every_checkpoint: bool = False
-#     algorithm_dict: str = None
-#     batch_size: int = 64
-#     hparams: dict = None
-#     hparams_seed: int = 0
-#     num_workers: int = 8
-
-
 class TrainConfig(dict):
     def __init__(self, **kwargs):
         defaults = {
