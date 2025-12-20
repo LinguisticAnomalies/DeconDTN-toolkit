@@ -32,6 +32,7 @@ class TrainConfig(dict):
             "holdout_fraction": 0.2,
             "skip_model_save": False,
             "save_model_every_checkpoint": False,
+            "model_selction": "IIDMicroAccuracy",
             "algorithm_dict": None,
             "batch_size": 64,
             "hparams": None,
@@ -172,7 +173,7 @@ class Trainer():
 
         start_step = 0
         last_results_keys = None
-        val_acc_optimal = -1
+        val_metrics_optimal = -1
         for step in range(start_step, n_steps):
             step_start_time = time.time()
             minibatches_device = [(x.to(device), y.to(device))
@@ -211,14 +212,19 @@ class Trainer():
                     'args': vars(args)
                 })
 
-
-                pattern = re.compile(r"^env\d+_out_acc$")
-                # Model Selection: In domain micro-average
-                out_acc = np.mean([v for k, v in results.items() if pattern.match(k)])
-
-                if val_acc_optimal < out_acc:
+                # Model Selection
+                # In domain validation micro-average
+                if args.model_selction == "IIDMicroAccuracy":
+                    pattern = re.compile(r"^env\d+_out_acc$")
+                    val_metrics = np.mean([v for k, v in results.items() if pattern.match(k)])
+                elif args.model_selction == "IIDWorstAccuracy":
+                    pattern = re.compile(r"^env\d+_out_acc$")
+                    val_metrics = np.min([v for k, v in results.items() if pattern.match(k)])
+                else:
+                    raise NotImplementedError
+                if val_metrics_optimal < val_metrics:
                     save_checkpoint(args.algorithm + '_checkpoint_optimal.pkl')
-                    val_acc_optimal = out_acc
+                    val_metrics_optimal = val_metrics
 
 
                 epochs_path = os.path.join(args.output_dir, 'results.jsonl')
