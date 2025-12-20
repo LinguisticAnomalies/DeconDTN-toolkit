@@ -252,7 +252,7 @@ class Trainer():
             device = "cpu"
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-        algorithm = algorithm_class(None, args.num_classes, args.num_domain, hparams)
+        algorithm = algorithm_class(args.model_id, args.num_classes, args.num_domain, hparams)
         model_dict = torch.load(os.path.join(args.output_dir, args.algorithm + '_checkpoint_optimal.pkl'))
 
         state_dict = {}
