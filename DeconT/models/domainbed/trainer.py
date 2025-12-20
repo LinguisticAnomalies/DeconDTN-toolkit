@@ -103,6 +103,10 @@ class Trainer():
         out_splits = []
         uda_splits = []
 
+        # Params passing for two stage methods
+        if args.algorithm in ["JTT"]:
+            hparams['steps'] = args.steps
+        
         # Dataset sampling before training
         if args.algorithm in ["UpSampling", "DownSampling"]:
             if args.algorithm == "UpSampling":

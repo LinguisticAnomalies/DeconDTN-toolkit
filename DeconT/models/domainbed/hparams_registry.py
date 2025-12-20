@@ -193,7 +193,11 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('LISA_alpha', 2., lambda r: 10**r.uniform(-1, 1))
         _hparam('LISA_p_sel', 0.5, lambda r: r.uniform(0, 1))
         _hparam('LISA_mixup_method', 'mixup', lambda r: r.choice(['mixup', 'cutmix']))
-
+    
+    elif algorithm == 'JTT':
+        _hparam('first_stage_step_frac', 0.5, lambda r: r.uniform(0.2, 0.8))
+        _hparam('jtt_lambda', 10, lambda r: 10**r.uniform(0, 2.5))
+    
     if algorithm == "ADRMX":
         _hparam('cnt_lambda', 1.0, lambda r: r.choice([1.0]))
         _hparam('dclf_lambda', 1.0, lambda r: r.choice([1.0]))

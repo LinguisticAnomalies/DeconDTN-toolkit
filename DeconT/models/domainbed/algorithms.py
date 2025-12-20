@@ -887,3 +887,46 @@ class CondCAD(AbstractCAD):
     """
     def __init__(self, model_id, num_classes, num_domains, hparams):
         super(CondCAD, self).__init__(model_id, num_classes, num_domains, hparams, is_conditional=True)
+
+class JTT(Algorithm):
+    """
+    Just-train-twice (JTT) [https://arxiv.org/pdf/2107.09044.pdf]
+    """
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(JTT, self).__init__(model_id, num_classes, num_domains, hparams)
+        self.switch_step = int(hparams["first_stage_step_frac"] * hparams['steps'])
+        self.step = 0
+        self.stage1_model = ERM(model_id, num_classes, num_domains, hparams)
+        self.stage2_model = ERM(model_id, num_classes, num_domains, hparams)
+    
+    def update(self, minibatches):
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+        if self.step < self.switch_step:
+            loss = F.cross_entropy(self.stage1_model.predict(all_x), all_y)
+            self.stage1_model.optimizer.zero_grad()
+            loss.backward()
+            self.stage1_model.optimizer.step()
+        else:
+            with torch.no_grad():
+                self.stage1_model.eval()
+                predictions = self.stage1_model.predict(all_x)
+            if predictions.squeeze().ndim == 1:
+                wrong_predictions = (predictions > 0).detach().ne(all_y).float()
+            else:
+                wrong_predictions = predictions.argmax(1).detach().ne(all_y).float()
+            weights = torch.ones(wrong_predictions.shape).to(all_x.device).float()
+            weights[wrong_predictions == 1] = self.hparams["jtt_lambda"]
+            loss = (F.cross_entropy(self.predict(all_x), all_y) * weights).mean()
+            self.stage2_model.optimizer.zero_grad()
+            loss.backward()
+            self.stage2_model.optimizer.step()
+        self.step += 1
+
+        return {'loss': loss.item()}
+    
+    def predict(self, x):
+        if self.step - 1 < self.switch_step:
+            return self.stage1_model.predict(x)
+        else:
+            return self.stage2_model.predict(x)
