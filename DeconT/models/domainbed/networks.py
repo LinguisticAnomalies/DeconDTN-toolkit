@@ -17,7 +17,7 @@ def Classifier(in_features, out_features, is_nonlinear=False):
 
 def Featurizer(model_id, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
-    return SentenceBERT(model_id)
+    return TextEncoder(model_id)
     
 class MLP(nn.Module):
     """Just  an MLP"""
@@ -44,11 +44,11 @@ class MLP(nn.Module):
         x = self.activation(x) # for URM; does not affect other algorithms
         return x
     
-class SentenceBERT(torch.nn.Module):
-    """Sentence BERT"""
+class TextEncoder(torch.nn.Module):
+    """Text encoder with Mean Pooling"""
 
     def __init__(self, model_id='sentence-transformers/all-MiniLM-L6-v2'):
-        super(SentenceBERT, self).__init__()
+        super(TextEncoder, self).__init__()
         self.sentence_bert = AutoModel.from_pretrained(model_id)
         self.n_outputs = self.sentence_bert.config.hidden_size
 
