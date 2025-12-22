@@ -930,3 +930,45 @@ class JTT(Algorithm):
             return self.stage1_model.predict(x)
         else:
             return self.stage2_model.predict(x)
+
+
+class DFR(ERM):
+    """
+    Classifier re-training with sub-sampled, group-balanced, held-out(validation) data and l1 regularization.
+    https://openreview.net/pdf?id=Zb6c8A-Fghk
+    """
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(DFR, self).__init__(model_id, num_classes, num_domains, hparams)
+        self.switch_step = int(hparams["first_stage_step_frac"] * hparams['steps'])
+        self.step = 0
+
+    def update(self, minibatches):
+        num_env = int(len(minibatches)/2)
+        if self.step < self.switch_step:
+            # train on imbalaced full set
+            all_x = torch.cat([x for x, y in minibatches[:num_env]])
+            all_y = torch.cat([y for x, y in minibatches[:num_env]])
+            loss = F.cross_entropy(self.predict(all_x), all_y)
+            penalty = torch.tensor([0])
+        else:
+            if self.step == self.switch_step:
+                for name, param in self.featurizer.named_parameters():
+                    param.requires_grad = False
+                # Reset Adam, because it doesn't like the sharp jump in gradient
+                # magnitudes that happens at this step.
+                self.optimizer = torch.optim.Adam(
+                    self.network.parameters(),
+                    lr=self.hparams["lr"],
+                weight_decay=self.hparams['weight_decay'])
+            
+            # train on balaced subset
+            all_x = torch.cat([x for x, y in minibatches[num_env:]])
+            all_y = torch.cat([y for x, y in minibatches[num_env:]])
+            penalty = self.hparams['dfr_reg'] * torch.norm(self.classifier.weight, 1)
+            loss = F.cross_entropy(self.predict(all_x), all_y) + penalty
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+        self.step += 1
+
+        return {'loss': loss.item(), 'penalty': penalty.item()}

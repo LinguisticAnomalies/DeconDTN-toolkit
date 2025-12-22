@@ -104,7 +104,7 @@ class Trainer():
         uda_splits = []
 
         # Params passing for two stage methods
-        if args.algorithm in ["JTT"]:
+        if args.algorithm in ["JTT", "DFR"]:
             hparams['steps'] = args.steps
         
         # Dataset sampling before training
@@ -114,8 +114,15 @@ class Trainer():
             else:
                 train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "down_sampling")
         
-        train_domain_names = sorted(train_df[args.domain_col].unique())
-        val_domain_names = sorted(val_df[args.domain_col].unique())
+        if args.algorithm in ["DFR"]:
+            # Concat balaced subsets to the df as envs in the 2nd stage
+            train_df = dataset.concat_balanced_subset(train_df, args.domain_col, args.label_col)
+            val_df = dataset.concat_balanced_subset(val_df, args.domain_col, args.label_col)
+
+
+        
+        train_domain_names = sorted(train_df[args.domain_col].unique(), key=misc.sort_key)
+        val_domain_names = sorted(val_df[args.domain_col].unique(), key=misc.sort_key)
 
         for domain in train_domain_names:
             train_df_domain = train_df[train_df[args.domain_col] == domain]
@@ -206,7 +213,7 @@ class Trainer():
 
                 results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
 
-                results_keys = sorted(results.keys())
+                results_keys = sorted(results.keys(), key=misc.sort_key)
                 if results_keys != last_results_keys:
                     misc.print_row(results_keys, colwidth=12)
                     last_results_keys = results_keys
@@ -218,12 +225,14 @@ class Trainer():
                 })
 
                 # Model Selection
-                # In domain validation micro-average
+                # Exclude metrics of balanced subse. Use native training set.
+                # In domain validation micro-average accuracy
                 if args.model_selction == "IIDMicroAccuracy":
-                    pattern = re.compile(r"^env\d+_out_acc$")
+                    pattern = re.compile(r'^(?=.*out_acc)(?!.*_b_).*$')
                     val_metrics = np.mean([v for k, v in results.items() if pattern.match(k)])
+                # In domain validation worst accuracy
                 elif args.model_selction == "IIDWorstAccuracy":
-                    pattern = re.compile(r"^env\d+_out_acc$")
+                    pattern = re.compile(r'^(?=.*out_acc)(?!.*_b_).*$')
                     val_metrics = np.min([v for k, v in results.items() if pattern.match(k)])
                 else:
                     raise NotImplementedError

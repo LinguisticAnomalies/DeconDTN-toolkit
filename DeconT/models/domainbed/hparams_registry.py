@@ -198,6 +198,10 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('first_stage_step_frac', 0.5, lambda r: r.uniform(0.2, 0.8))
         _hparam('jtt_lambda', 10, lambda r: 10**r.uniform(0, 2.5))
     
+    elif algorithm == 'DFR':
+        _hparam('first_stage_step_frac', 0.5, lambda r: r.uniform(0.2, 0.8))
+        _hparam('dfr_reg', .1, lambda r: 10**r.uniform(-2, 0.5))
+    
     if algorithm == "ADRMX":
         _hparam('cnt_lambda', 1.0, lambda r: r.choice([1.0]))
         _hparam('dclf_lambda', 1.0, lambda r: r.choice([1.0]))

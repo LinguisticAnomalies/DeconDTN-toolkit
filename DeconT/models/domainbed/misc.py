@@ -252,3 +252,16 @@ def random_pairs_of_minibatches(minibatches):
         pairs.append(((xi[:min_n], yi[:min_n]), (xj[:min_n], yj[:min_n])))
 
     return pairs
+
+def sort_key(x):
+    if 'env' in str(x):
+        if '_b' in str(x):
+            priority = 1
+        else:
+            priority = 0
+    else:
+        if '_b' in str(x):
+            priority = 3
+        else:
+            priority = 2
+    return (priority, str(x))

@@ -70,3 +70,12 @@ def rebalance_attribute_label_distribution(
 
     balanced_data = pd.concat(balanced_chunks, ignore_index=True)
     return balanced_data
+
+def concat_balanced_subset(
+    data: pd.DataFrame,
+    attribute_col: str,
+    label_col: str,
+) -> pd.DataFrame:
+    data_balanced = rebalance_attribute_label_distribution(data, attribute_col, label_col, "down_sampling")
+    data_balanced[attribute_col] = data_balanced[attribute_col].apply(lambda x: str(x) + '_b')
+    return pd.concat([data, data_balanced])
