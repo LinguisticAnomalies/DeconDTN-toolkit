@@ -124,7 +124,7 @@ class CfDataGenerator:
         """Get alpha bounds for the test set"""
         prior_y = self.config.p_pos_train_z1 * self.config.mix_probs_z1 + self.config.p_pos_train_z0 * (1 - self.config.mix_probs_z1)
         prior_z = self.config.mix_probs_z1
-        alpha_min = max(0.01, (prior_y + prior_z - 1 ) / prior_z) 
+        alpha_min = max(0.01, (prior_y + prior_z - 1 ) / (prior_z + 1e-8)) 
         alpha_max = (1 - prior_z) / (prior_y - prior_z) if prior_y > prior_z else 10 # set to 10 if prior_y < prior_z
         return alpha_min, alpha_max
 
