@@ -59,14 +59,19 @@ class TextEncoder(torch.nn.Module):
 
     def forward(self, x):
         # x = [batch_size, n_dim ,encoded_input + attention_mask]
-        encoded_input, attention_mask = x[:, :, 0], x[:, :, 1]
-        # Compute token embeddings
-        model_output = self.encoder(encoded_input, attention_mask)
-        # Perform pooling
-        sentence_embeddings = self.mean_pooling(model_output, attention_mask)
-        # Normalize embeddings
-        sentence_embeddings = F.normalize(sentence_embeddings, p=2, dim=1)
-        return sentence_embeddings
+        inputs = {
+            'input_ids': x[:, :, 0],
+            'attention_mask': x[:, :, 1]
+        }
+        output = self.encoder(**inputs)
+        if hasattr(output, 'pooler_output'):
+            return output['pooler_output']
+        else:
+            # Perform pooling
+            pooler_output = self.mean_pooling(output, inputs['attention_mask'])
+            # Normalize embeddings
+            pooler_output = F.normalize(pooler_output, p=2, dim=1)
+            return pooler_output
     
 class WholeFish(nn.Module):
     def __init__(self, model_id, num_classes, hparams, weights=None):
