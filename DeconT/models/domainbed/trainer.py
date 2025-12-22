@@ -186,6 +186,7 @@ class Trainer():
         start_step = 0
         last_results_keys = None
         val_metrics_optimal = -1
+        step_optimal = -1
         for step in range(start_step, n_steps):
             step_start_time = time.time()
             minibatches_device = [(x.to(device), y.to(device))
@@ -239,6 +240,7 @@ class Trainer():
                 if val_metrics_optimal < val_metrics:
                     save_checkpoint(args.algorithm + '_checkpoint_optimal.pkl')
                     val_metrics_optimal = val_metrics
+                    step_optimal = step
 
 
                 epochs_path = os.path.join(args.output_dir, 'results.jsonl')
@@ -251,6 +253,8 @@ class Trainer():
 
 
         save_checkpoint(args.algorithm + '_checkpoint_last.pkl')
+        print("Selection Criteria: " + args.model_selction)
+        print("Optimal Step: " + str(step_optimal))
     
     def predict_proba(self, test_df):
         args = self.args
