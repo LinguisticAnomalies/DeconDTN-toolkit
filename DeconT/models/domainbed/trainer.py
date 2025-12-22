@@ -113,13 +113,16 @@ class Trainer():
                 train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "up_sampling")
             else:
                 train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "down_sampling")
+        
+        train_domain_names = sorted(train_df[args.domain_col].unique())
+        val_domain_names = sorted(val_df[args.domain_col].unique())
 
-        for domain in sorted(train_df[args.domain_col].unique()):
+        for domain in train_domain_names:
             train_df_domain = train_df[train_df[args.domain_col] == domain]
             dataset_in = dataset.Textdataset(train_df_domain[args.text_col], train_df_domain[args.label_col], args.model_id)
             in_splits.append(dataset_in)
         
-        for domain in sorted(val_df[args.domain_col].unique()):
+        for domain in val_domain_names:
             val_df_domain = val_df[val_df[args.domain_col] == domain]
             dataset_in = dataset.Textdataset(val_df_domain[args.text_col], val_df_domain[args.label_col], args.model_id)
             out_splits.append(dataset_in)
@@ -140,12 +143,10 @@ class Trainer():
             for env in (in_splits + out_splits)]
 
 
-        eval_loader_names = ['env{}_in'.format(i)
-            for i in range(len(in_splits))]
-        eval_loader_names += ['env{}_out'.format(i)
-            for i in range(len(out_splits))]
-        eval_loader_names += ['env{}_uda'.format(i)
-            for i in range(len(uda_splits))]
+        eval_loader_names = ['env_' + str(name) + '_in'
+            for name in train_domain_names]
+        eval_loader_names += ['env_' + str(name)+ '_out'
+            for name in val_domain_names]
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
         algorithm = algorithm_class(args.model_id, args.num_classes, args.num_domain, hparams)
