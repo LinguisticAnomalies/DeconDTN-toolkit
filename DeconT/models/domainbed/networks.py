@@ -49,8 +49,8 @@ class TextEncoder(torch.nn.Module):
 
     def __init__(self, model_id='sentence-transformers/all-MiniLM-L6-v2'):
         super(TextEncoder, self).__init__()
-        self.sentence_bert = AutoModel.from_pretrained(model_id)
-        self.n_outputs = self.sentence_bert.config.hidden_size
+        self.encoder = AutoModel.from_pretrained(model_id)
+        self.n_outputs = self.encoder.config.hidden_size
 
     def mean_pooling(self, model_output, attention_mask):
         token_embeddings = model_output[0] #First element of model_output contains all token embeddings
@@ -61,7 +61,7 @@ class TextEncoder(torch.nn.Module):
         # x = [batch_size, n_dim ,encoded_input + attention_mask]
         encoded_input, attention_mask = x[:, :, 0], x[:, :, 1]
         # Compute token embeddings
-        model_output = self.sentence_bert(encoded_input, attention_mask)
+        model_output = self.encoder(encoded_input, attention_mask)
         # Perform pooling
         sentence_embeddings = self.mean_pooling(model_output, attention_mask)
         # Normalize embeddings
