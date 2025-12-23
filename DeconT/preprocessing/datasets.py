@@ -1,7 +1,8 @@
 import numpy as np
 import pandas as pd
 from typing import Union, List
-from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd
+from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd, load_data
+from DeconT.preprocessing.utils import print_pretty_table
 import random
 
 DATASETS = [
@@ -9,6 +10,7 @@ DATASETS = [
     "HateSpeech"
     "CD"
 ]
+
 
 class ProvenanceShiftDataset:
     def __init__(self,
@@ -193,13 +195,13 @@ class ProvenanceShiftDataset:
                     n_test_env: int = 10,
                     alpha_train: float = None,
                     alpha_test: List = None,
+                    train_size: Union[int, float] = None,
                     validation_size: Union[int, float] = 0.1,
                     test_size: Union[int, float] = 0.2,
                     py: float = None,
                     pz: float = None,
-                    n_train_sample: int = None,
-                    n_test_sample: int = None,
-                    random_state: int =42
+                    random_state: int = 42,
+                    verbose: bool = True
                     ):
         random.seed(random_state)
         np.random.seed(random_state)
@@ -221,53 +223,70 @@ class ProvenanceShiftDataset:
             # Use the alpha in the train set
             alpha_train = self._get_alpha_binary(
                 train_df, attribute_col, label_col)
-            print("Using the Native Training Distribution")
-        else:
-            print(f"Subsampling the Training Distribution with Alpha = {alpha_train}")
+            print("Using the Native Training Distribution")     
         if alpha_test is None:
             alpha_min, alpha_max = self._get_alpha_boundary(py, pz)
             alpha_test_log = np.linspace(np.log10(alpha_min), np.log10(
                 alpha_max), num=n_test_env, endpoint=True)
             alpha_test = np.array([10**x for x in alpha_test_log])
-        if n_train_sample is None:
-            max_train_sample = self._get_maximum_sample_size_alpha(
+        max_train_sample = self._get_maximum_sample_size_alpha(
                 alpha_train, train_df, attribute_col, label_col, py, pz)
-            n_train_sample = max_train_sample
-            print(f"Using Maximun Training Sample Size: {max_train_sample}")
-        if n_test_sample is None:
-            max_test_sample = self._get_maximum_sample_size_alpha(
+        if train_size is None:
+            self.n_train_sample = max_train_sample
+        else:
+            train_size = int(
+                len(self.data) * train_size) if float(train_size) < 1 else train_size
+            self.n_train_sample = max_train_sample if train_size > max_train_sample else train_size
+
+        
+        max_test_sample = self._get_maximum_sample_size_alpha(
                 alpha_test, test_df, attribute_col, label_col, py, pz)
-            n_test_sample = max_test_sample
-            print(f"Using Maximun Test Sample Size: {max_test_sample}")
+        if test_size is None:
+            self.n_test_sample = max_test_sample
+        else:
+            test_size = int(
+                len(self.data) * test_size) if float(test_size) < 1 else test_size
+            self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
 
         self.py = py
         self.pz = pz
         self.alpha_train = alpha_train
         self.alpha_test = alpha_test
-        self.n_train_sample = n_train_sample
-        self.n_test_sample = n_test_sample
 
+        print(f"Subsampling the TrainingSet {len(train_df)} Training Samples")
+        print(f"Train Alpha: {alpha_train}")
+        print(f"Maximun Train Subsampling Size={max_train_sample} from {len(train_df)} Training Samples")
         train_split = self._split_alpha_binary(
-            train_df, n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+            train_df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
 
         # validation_size based on the full set
         validation_size = int(
             len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
         train_df, val_df = self._train_test_split(
             train_split, validation_size, id_column)
+        
+        print(f"Subsampling TestSets from {len(test_df)} Samples")
+        print(f"Test Alphas: {[round(alpha, 2) for alpha in alpha_test]}")
+        print(f"Maximun Test Subsampling Size={max_test_sample} from {len(test_df)} Testing Samples")
         test_split = self._split_alpha_binary(
-            test_df, n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
+            test_df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
 
         train_df.reset_index(inplace=True)
         val_df.reset_index(inplace=True)
-        test_dict = {f"alpha=%.2f"% round(alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
+        test_dict = {f"alpha=%.2f" % round(
+            alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
         print()
         print("Dataset Characteristics: ")
         print(f"# Train: {len(train_df)}")
         print(f"# Val: {len(val_df)}")
         print(f"# Test: {self.n_test_sample}")
-        print(f"Train Alpha: {self.alpha_train}")
-        print(f"Test Alphas: {[round(alpha, 2) for alpha in self.alpha_test]}")
+        
+        if verbose:
+            # for test_df in test_split:
+            #     print_pretty_table(train_df, test_df, val_df,
+            #                        self.label_col, self.attribute_col)
+            print_pretty_table(train_df, test_split, val_df,
+                                   self.label_col, self.attribute_col)
         return train_df, val_df, test_dict
 
     def _process(self):
@@ -293,6 +312,20 @@ class SHAC(ProvenanceShiftDataset):
         shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
         shac.Drug = shac.Drug.astype(int)
         return shac
+
+class SHAC_test(ProvenanceShiftDataset):
+    def __init__(self, root):
+        self.root = root
+        self.num_classes = 2
+        super().__init__(root)
+
+    def _process(self, root):
+        # Define train_df, test_df, text_col, attribute_col, and label_col
+        self.text_col = 'text'
+        self.attribute_col = 'location'
+        self.label_col = 'label'
+        (df_1, df_2), _, _ = load_data("shac")
+        return pd.concat([df_1, df_2])
 
 
 class HateSpeech(ProvenanceShiftDataset):
