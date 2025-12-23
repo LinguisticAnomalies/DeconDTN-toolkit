@@ -288,6 +288,33 @@ def load_SHAC(
 
     return df_all
 
+def load_cd(data_path_avh, data_path_r56):
+
+    df_avh = load_avh(
+        distortions=None,
+        data_path=data_path_avh,
+        use_context=False,
+        combineLabel=False,
+        n_context_previous=None,
+    )
+
+    df_r56 = load_r56(data_path=data_path_r56, distortions=None)
+
+    df_r56.rename(columns={"Text": "text"}, inplace=True)
+    df_r56 = df_r56[~df_r56["text"].isna()].reset_index(drop=True)
+
+    df_avh = df_avh[~df_avh["text"].isna()].reset_index(drop=True)
+
+    df_avh["label_binary"] = df_avh["AD"].astype(int)
+    df_avh["label"] = df_avh["AD"].astype(int)
+    df_avh["dfSource"] = "avh"
+
+    df_r56["label_binary"] = df_r56["AD"].astype(int)
+    df_r56["label"] = df_r56["AD"].astype(int)
+    df_r56["dfSource"] = "r56"
+
+    return {"avh": df_avh, "r56": df_r56}
+
 def load_avh(
     distortions,
     data_path: str,
