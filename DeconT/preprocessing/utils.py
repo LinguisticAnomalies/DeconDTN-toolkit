@@ -278,10 +278,10 @@ def id_aware_split(
     
     return df_train, df_test
     
-def calc_conditional_prob(df: pd.DataFrame, z_value: int) -> float:
+def calc_conditional_prob(df: pd.DataFrame, z_value: int, label_col='target', domain_col='confounder') -> float:
         """Calculate P(Y=1|Z=z)"""
-        subset = df[df['confounder'] == z_value]
-        return len(subset[subset['target'] == 1]) / len(subset)  
+        subset = df[df[domain_col] == z_value]
+        return len(subset[subset[label_col] == 1]) / len(subset)  
 
 def _sample_to_size(
     df: pd.DataFrame,
@@ -372,36 +372,41 @@ def create_joint_split(
     }
 
 
-def print_pretty_table(train_df: pd.DataFrame, test_df: pd.DataFrame,
-                        val_df: Optional[pd.DataFrame] = None) -> None:
-      
-    p_z1_train = calc_conditional_prob(train_df, 1)
-    p_z0_train = calc_conditional_prob(train_df, 0)
-    p_z1_test = calc_conditional_prob(test_df, 1)
-    p_z0_test = calc_conditional_prob(test_df, 0)
-    n_z1_train_pos = len(train_df[(train_df['confounder'] == 1) & (train_df['target'] == 1)])
-    n_z0_train_pos = len(train_df[(train_df['confounder'] == 0) & (train_df['target'] == 1)])
-    n_z1_test_pos = len(test_df[(test_df['confounder'] == 1) & (test_df['target'] == 1)])
-    n_z0_test_pos = len(test_df[(test_df['confounder'] == 0) & (test_df['target'] == 1)])
-
+def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, List[pd.DataFrame]],
+                        val_df: Optional[pd.DataFrame] = None, label_col='target', domain_col='confounder') -> None:
+    
+    # Train df
+    p_z1_train = calc_conditional_prob(train_df, 1, label_col, domain_col)
+    p_z0_train = calc_conditional_prob(train_df, 0, label_col, domain_col)
+    n_z1_train_pos = len(train_df[(train_df[domain_col] == 1) & (train_df[label_col] == 1)])
+    n_z0_train_pos = len(train_df[(train_df[domain_col] == 0) & (train_df[label_col] == 1)])
     # total train and test samples
     n_train = len(train_df)
-    n_test = len(test_df)
-       
-    
     
     table = PrettyTable()
     table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)", "Z=1 (# samples)", " # total samples"]
     table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})", f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train ])
+    
+    # Val df
     if val_df is not None:
-        p_z1_val = calc_conditional_prob(val_df, 1)
-        p_z0_val = calc_conditional_prob(val_df, 0)
-        n_z1_val_pos = len(val_df[(val_df['confounder'] == 1) & (val_df['target'] == 1)])
-        n_z0_val_pos = len(val_df[(val_df['confounder'] == 0) & (val_df['target'] == 1)])
+        p_z1_val = calc_conditional_prob(val_df, 1, label_col, domain_col)
+        p_z0_val = calc_conditional_prob(val_df, 0, label_col, domain_col)
+        n_z1_val_pos = len(val_df[(val_df[domain_col] == 1) & (val_df[label_col] == 1)])
+        n_z0_val_pos = len(val_df[(val_df[domain_col] == 0) & (val_df[label_col] == 1)])
         n_val = len(val_df)
         table.add_row(["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
-    table.add_row(["Test", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
-    alpha_train = p_z1_train / p_z0_train if p_z0_train > 0 else float('inf')
-    alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float('inf')
-    print(rf"Setting: alpha train={alpha_train}, alpha test={alpha_test} | Empirical probabilities for generated datasets:")
+    
+    # Test df
+    if isinstance(test_dfs, pd.DataFrame):
+        test_dfs = [test_dfs]
+    for test_df in test_dfs:
+        n_z1_test_pos = len(test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])
+        n_z0_test_pos = len(test_df[(test_df[domain_col] == 0) & (test_df[label_col] == 1)])
+        n_test = len(test_df)
+        p_z1_test = calc_conditional_prob(test_df, 1, label_col, domain_col)
+        p_z0_test = calc_conditional_prob(test_df, 0, label_col, domain_col)
+        alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float('inf')
+        table.add_row([f"Test (alpha test={alpha_test:.2f})", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
+    
+    print(rf"Distribution of Generated Datasets:")
     print(table)

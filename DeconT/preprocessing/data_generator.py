@@ -283,9 +283,7 @@ def cf_split_fixed_train(
         val_df = val_generator.datasets["test"].reset_index(drop=True)
 
         if verbose:
-            for key, val in test_seq.items():
-                print(f'for {key}:')
-                print_pretty_table(train_df=train_data, val_df=val_df, test_df=val)
+            print_pretty_table(train_df=train_data, val_df=val_df, test_dfs=test_seq.values())
 
         return train_data, val_df, test_seq
     
