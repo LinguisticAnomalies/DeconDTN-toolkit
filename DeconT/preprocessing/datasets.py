@@ -290,7 +290,7 @@ class SHAC(ProvenanceShiftDataset):
         self.label_col = 'Drug'
         shac = load_SHAC(base_dir=root)
         shac = shac[['text', 'location', 'Drug']].fillna(False)
-        shac.location = shac.location.apply(lambda x: 1 if x == 'uw' else 0)
+        shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
         shac.Drug = shac.Drug.astype(int)
         return shac
 
