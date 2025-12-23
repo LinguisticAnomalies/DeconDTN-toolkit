@@ -5,28 +5,34 @@ from DeconT.models.filters.weights_filter import DualFilter
 from DeconT.models.domainbed.trainer import TrainConfig, Trainer
 import json
 import argparse
+from DeconT.preprocessing import datasets
 
 
 
 
 def main(args):
     alpha_train = 0.25
-    train_df, val_df, test_series = cf_split_fixed_train(
-        data_name="shac",
-        alpha_train=alpha_train,
+    dataset = datasets.SHAC(root='/edata/xiruod/SocialDeterminants_SHAC_n2c2_2022/n2c2_sdoh_challenge')
+
+    # Or can be loaded using
+    # dataset = "SHAC"
+    # data_dir = '/edata/xiruod/SocialDeterminants_SHAC_n2c2_2022/n2c2_sdoh_challenge'
+    # if dataset in vars(datasets):
+    #     dataset = vars(datasets)[dataset](data_dir)
+    # else:
+    #     raise NotImplementedError
+    
+    train_df, val_df, test_series= dataset.alpha_split(alpha_train=alpha_train,
         test_size=300,
         pz=0.5,
         py=0.5,
         random_state=2025,
-        validation_size=120,
-        min_samples=1,
-        verbose=True,
-    )
+        validation_size=120)
     if args.algorithm == "backdoor":
         model = BackDoorAdjust(
-            label="target",
-            domain_col="confounder",
-            txt_col="text",
+            label=dataset.label_col,
+            domain_col=dataset.attribute_col,
+            txt_col=dataset.text_col,
             transform="Sentence-BERT",
         )
     
@@ -40,14 +46,15 @@ def main(args):
         
     else:
         config = TrainConfig(**vars(args))
+        config.update({'label_col': dataset.label_col, 'domain_col': dataset.attribute_col})
         model = Trainer(config=config)
         model.train_and_debias(train_df, val_df)
 
 
     evaluator = ShiftEval(
         model = model,
-        label_col="target",
-        confounder_col="confounder",
+        label_col=dataset.label_col,
+        confounder_col=dataset.attribute_col,
         alpha_train=alpha_train
     )
     print(evaluator.eval(test_series, output_figs=True))

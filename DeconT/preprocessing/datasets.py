@@ -1,0 +1,352 @@
+import numpy as np
+import pandas as pd
+from typing import Union, List
+from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd
+import random
+
+DATASETS = [
+    "SHAC"
+    "HateSpeech"
+    "CD"
+]
+
+class ProvenanceShiftDataset:
+    def __init__(self,
+                 root):
+        super().__init__()
+        self.alpha_empirical_max = 10
+        self.alpha_empirical_min = 0.1
+        self.data = self._process(root)
+
+    def _get_attribute_label_cnt(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> np.array:
+        attribute_label_cnt = np.zeros((self.n_attribute, self.n_label))
+        for attribute in sorted(data[attribute_col].unique()):
+            for label in sorted(data[label_col].unique()):
+                attribute_label_cnt[attribute][label] = len(
+                    data[(data[attribute_col] == attribute) & (data[label_col] == label)])
+        return attribute_label_cnt
+
+    def _alpha_to_joint_distribution(self, alpha: Union[float, List[float]], prior_y: float, prior_z: float):
+        if isinstance(alpha, float):
+            p_z0_y1 = prior_y * (1-prior_z) / (1 - (1-alpha)*prior_z)
+            p_z1_y1 = prior_y * prior_z * alpha / (1 - (1-alpha)*prior_z)
+            p_z1_y0 = prior_z - p_z1_y1
+            p_z0_y0 = 1 - p_z0_y1 - p_z1_y1 - p_z1_y0
+            joint_distribution_matrix = np.array(
+                [[p_z0_y0, p_z0_y1], [p_z1_y0, p_z1_y1]])
+            return joint_distribution_matrix
+        else:
+            return NotImplementedError
+
+    def _train_test_split(self, df, p=0.8, id_column=None):
+        assert p >= 0
+        sample_size = int(p * len(df)) if float(p) <= 1 else int(p)
+        if id_column is None:
+            df = df.sample(frac=1).reset_index(drop=True)
+            df["set"] = "test"
+            df.loc[sample_size:, "set"] = "train"
+            train_df = df[df["set"] == "train"]
+            test_df = df[df["set"] == "test"]
+        else:
+            # Group by ID and get sample size per ID
+            id_counts = df[id_column].value_counts().reset_index()
+            id_counts.columns = [id_column, 'count']
+
+            # Shuffle the IDs
+            shuffled_ids = id_counts.sample(frac=1)
+
+            # Assign IDs to train until p proportion of total samples is reached
+            train_ids = []
+            cumulative = 0
+
+            for _, row in shuffled_ids.iterrows():
+                if cumulative + row['count'] <= sample_size:
+                    train_ids.append(row[id_column])
+                    cumulative += row['count']
+                else:
+                    break
+
+            # Split the DataFrame
+            train_df = df[df[id_column].isin(train_ids)].copy()
+            test_df = df[~df[id_column].isin(train_ids)].copy()
+
+        return train_df, test_df
+
+    def _split(self,
+               data: pd.DataFrame,
+               n: int, joint_distribution: Union[List[float], np.array],
+               attribute_col: str,
+               label_col: str,
+               replace: bool = False,
+               shuffle: bool = True) -> pd.DataFrame:
+        sample_matrix = n * joint_distribution
+        subset = []
+        cnt = 0
+        last_subset = False
+        for index, sample_size in np.ndenumerate(sample_matrix):
+            attri, label = index
+            sample_size = int(sample_size)
+            if sample_size + cnt >= n:
+                sample_size = n - cnt
+                last_subset = True
+            if sample_size <= 0:
+                continue
+            d = data[(data[attribute_col] == attri)
+                     & (data[label_col] == label)]
+            # Not enough sample, return all
+            if len(d) <= sample_size:
+                d_x_y = d
+            else:
+                if not last_subset and len(d) > sample_size:
+                    sample_size += 1
+                d_x_y = data[(data[attribute_col] == attri) & (
+                    data[label_col] == label)].sample(sample_size, replace=replace)
+            subset.append(d_x_y)
+            cnt += sample_size
+        subset = pd.concat(subset)
+        # Shuffle
+        if shuffle:
+            subset = subset.sample(frac=1).reset_index(drop=True)
+        return subset
+
+    def _get_maximum_sample_size(self, distribution_matrixes: List, data: pd.DataFrame, attribute_col: str, label_col: str):
+        maximum_sample_size = len(data)
+        attribute_label_cnt = self._get_attribute_label_cnt(
+            data, attribute_col, label_col)
+        attribute_label_cnt = attribute_label_cnt.ravel()
+        for distribution_matrix in distribution_matrixes:
+            distribution_matrix = distribution_matrix.ravel()
+            sample_size_alpha = np.min([int(attribute_label_cnt[i] / max(
+                distribution_matrix[i], 1e-5)) for i in range(len(distribution_matrix))])
+            if sample_size_alpha < maximum_sample_size:
+                maximum_sample_size = sample_size_alpha
+        return maximum_sample_size
+
+    def _split_alpha_binary(self, data: pd.DataFrame, n: int, alphas: Union[List[float], int, float], prior_y: float, prior_z: float, attribute_col: str, label_col: str, inplace=True, replace=False) -> List:
+        """Split a dataset according to a set of priors for each likelihood.
+
+        Args:
+            data (pd.DataFrame): The data to be split
+            n (int): Sample size
+            alpha (List[float]): The list of the posterior (alpha)
+            prior_y (float): P(Y)
+            prior_z (float): P(Z)
+            attribute_col(str): The confounder column name
+            label_col (str): The label column name
+
+        Return
+            subsets: Union[pd.Dataframe, List[pd.Dataframe]] The (list of) df given alphas.
+        """
+        subsets = []
+        if isinstance(alphas, float) or isinstance(alphas, int):
+            alphas = [alphas]
+        for alpha in alphas:
+            joint_distribution = self._alpha_to_joint_distribution(
+                alpha, prior_y, prior_z)
+            subset = self._split(data, n, joint_distribution,
+                                 attribute_col, label_col, replace=replace)
+            # Replace
+            if inplace:
+                data = pd.concat([data, subset]).drop_duplicates(keep=False)
+            subsets.append(subset)
+        return subsets[0] if len(subsets) == 1 else subsets
+
+    def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str):
+        return [self._get_alpha(data, attribute_col, label_col)[1][1]]
+
+    def _get_alpha(self, data: pd.DataFrame, attribute_col: str, label_col: str):
+        n_attribute = len(data[attribute_col].unique())
+        n_label = len(data[label_col].unique())
+        alpha_matrix = []
+        for i in range(n_attribute):
+            term = []
+            for j in range(n_label):
+                numerator = data[data[attribute_col] == i][label_col].apply(
+                    lambda x: 1 if x == j else 0).mean()
+                denominator = data[data[attribute_col] != i][label_col].apply(
+                    lambda x: 1 if x == j else 0).mean()
+                term.append(numerator/denominator)
+            alpha_matrix.append(term)
+        return alpha_matrix
+
+    def _get_alpha_boundary(self, prior_y: float, prior_z: float):
+        alpha_min = max(self.alpha_empirical_min,
+                        (prior_y + prior_z - 1) / (prior_z + 1e-8))
+        if prior_z >= prior_y:
+            alpha_max = self.alpha_empirical_max
+        else:
+            alpha_max = (1 - prior_z) / (prior_y - prior_z)
+        return alpha_min, alpha_max
+
+    def _get_maximum_sample_size_alpha(self, alphas: Union[List, int, float], data: pd.DataFrame, attribute_col: str, label_col: str, prior_y: float, prior_z: float):
+        distribution_matrixes = []
+        if isinstance(alphas, int) or isinstance(alphas, float):
+            alphas = [alphas]
+        for alpha in alphas:
+            distribution_matrix = self._alpha_to_joint_distribution(
+                alpha, prior_y, prior_z)
+            distribution_matrix = distribution_matrix.ravel()
+            distribution_matrixes.append(distribution_matrix)
+        return self._get_maximum_sample_size(distribution_matrixes, data, attribute_col, label_col)
+
+    def alpha_split(self,
+                    n_test_env: int = 10,
+                    alpha_train: float = None,
+                    alpha_test: List = None,
+                    validation_size: Union[int, float] = 0.1,
+                    test_size: Union[int, float] = 0.2,
+                    py: float = None,
+                    pz: float = None,
+                    n_train_sample: int = None,
+                    n_test_sample: int = None,
+                    random_state: int =42
+                    ):
+        random.seed(random_state)
+        np.random.seed(random_state)
+        id_column = getattr(self, "id_column", None)
+        attribute_col = self.attribute_col
+        label_col = self.label_col
+        # Train-test split
+        train_df, test_df = self._train_test_split(
+            self.data, test_size, id_column)
+        self.n_attribute = len(train_df[attribute_col].unique())
+        self.n_label = len(train_df[label_col].unique())
+
+        # Default value initialization
+        if py is None:
+            py = train_df[label_col].mean()
+        if pz is None:
+            pz = train_df[attribute_col].mean()
+        if alpha_train is None:
+            # Use the alpha in the train set
+            alpha_train = self._get_alpha_binary(
+                train_df, attribute_col, label_col)
+            print("Using the Native Training Distribution")
+        else:
+            print(f"Subsampling the Training Distribution with Alpha = {alpha_train}")
+        if alpha_test is None:
+            alpha_min, alpha_max = self._get_alpha_boundary(py, pz)
+            alpha_test_log = np.linspace(np.log10(alpha_min), np.log10(
+                alpha_max), num=n_test_env, endpoint=True)
+            alpha_test = np.array([10**x for x in alpha_test_log])
+        if n_train_sample is None:
+            max_train_sample = self._get_maximum_sample_size_alpha(
+                alpha_train, train_df, attribute_col, label_col, py, pz)
+            n_train_sample = max_train_sample
+            print(f"Using Maximun Training Sample Size: {max_train_sample}")
+        if n_test_sample is None:
+            max_test_sample = self._get_maximum_sample_size_alpha(
+                alpha_test, test_df, attribute_col, label_col, py, pz)
+            n_test_sample = max_test_sample
+            print(f"Using Maximun Test Sample Size: {max_test_sample}")
+
+        self.py = py
+        self.pz = pz
+        self.alpha_train = alpha_train
+        self.alpha_test = alpha_test
+        self.n_train_sample = n_train_sample
+        self.n_test_sample = n_test_sample
+
+        train_split = self._split_alpha_binary(
+            train_df, n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+
+        # validation_size based on the full set
+        validation_size = int(
+            len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
+        train_df, val_df = self._train_test_split(
+            train_split, validation_size, id_column)
+        test_split = self._split_alpha_binary(
+            test_df, n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
+
+        train_df.reset_index(inplace=True)
+        val_df.reset_index(inplace=True)
+        test_dict = {f"alpha=%.2f"% round(alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
+        print()
+        print("Dataset Characteristics: ")
+        print(f"# Train: {len(train_df)}")
+        print(f"# Val: {len(val_df)}")
+        print(f"# Test: {self.n_test_sample}")
+        print(f"Train Alpha: {self.alpha_train}")
+        print(f"Test Alphas: {[round(alpha, 2) for alpha in self.alpha_test]}")
+        return train_df, val_df, test_dict
+
+    def _process(self):
+        '''Define train_df, test_df, text_col, attribute_col, label_col, and id_col'''
+        return NotImplementedError
+
+
+class SHAC(ProvenanceShiftDataset):
+    def __init__(self, root):
+        self.root = root
+        self.num_classes = 2
+        super().__init__(root)
+        if root is None:
+            raise ValueError('Data directory not specified!')
+
+    def _process(self, root):
+        # Define train_df, test_df, text_col, attribute_col, and label_col
+        self.text_col = 'text'
+        self.attribute_col = 'location'
+        self.label_col = 'Drug'
+        shac = load_SHAC(base_dir=root)
+        shac = shac[['text', 'location', 'Drug']].fillna(False)
+        shac.location = shac.location.apply(lambda x: 1 if x == 'uw' else 0)
+        shac.Drug = shac.Drug.astype(int)
+        return shac
+
+
+class HateSpeech(ProvenanceShiftDataset):
+    def __init__(self, root):
+        self.num_classes = 2
+        super().__init__(root)
+
+    def _load_process_hatespeech(self, root):
+        # root = "/edata/tanys/hatespeech_decon"
+        df_dynGen = load_HateSpeech_dynGen(
+            file=root+"/Dynamically Generated Hate Dataset v0.2.3.csv",
+        )
+
+        df_wsf = load_HateSpeech_wsf(
+            file=root+"/hate-speech-dataset/all_files/",
+            annotation_file=root+"/hate-speech-dataset/annotations_metadata.csv",
+        )
+        df_dynGen['domain'] = 0
+        df_wsf['domain'] = 1
+        df = pd.concat([df_dynGen[['text', 'label', 'domain']],
+                       df_wsf[['text', 'label', 'domain']]])
+        df['label'] = df['label'].apply(lambda x: 1 if x == 'hate' else 0)
+        df = df.dropna()
+        return df
+
+    def _process(self, root):
+        self.text_col = 'text'
+        self.attribute_col = 'domain'
+        self.label_col = 'label'
+        df = self._load_process_hatespeech(root)
+        return df
+
+
+class CD(ProvenanceShiftDataset):
+    def __init__(self, root):
+        self.num_classes = 2
+        super().__init__(root)
+
+    def _load_process_CD(self, root):
+        # TODO: temporally use hard coding
+        df_all = load_cd(
+            data_path_avh="/edata/CohenLybarger/xiruo_Project/cognitive_distortions_GitLab/analyses/step400_avh_10_Category_4_Bucket_data/client_corpus/corpus.csv",
+            data_path_r56="/edata/CohenLybarger/xiruo_Project/cognitive_distortions_GitLab/analyses/step500_r56_10_Category_data/client_corpus/corpus.csv",
+        )
+        df_all = pd.concat([df_all["avh"], df_all["r56"]])
+        df_all['dfSource'] = df_all['dfSource'].apply(
+            lambda x: 0 if x == 'avh' else 1)
+        df = df_all[['text', 'label_binary', 'dfSource']]
+        df = df.dropna()
+        return df
+
+    def _process(self, root):
+        self.text_col = 'text'
+        self.attribute_col = 'dfSource'
+        self.label_col = 'label_binary'
+        df = self._load_process_CD(root)
+        return df
