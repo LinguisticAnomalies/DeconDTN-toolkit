@@ -4,11 +4,13 @@ from typing import Union, List
 from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd, load_data
 from DeconT.preprocessing.utils import print_pretty_table
 import random
+import json
 
 DATASETS = [
     "SHAC"
     "HateSpeech"
     "CD"
+    "Amazon_Reviews_2018"
 ]
 
 
@@ -382,4 +384,56 @@ class CD(ProvenanceShiftDataset):
         self.attribute_col = 'dfSource'
         self.label_col = 'label_binary'
         df = self._load_process_CD(root)
+        return df
+
+class Amazon_Reviews_2018(ProvenanceShiftDataset):
+    '''
+    Amazon Reviews Data(2018, https://nijianmo.github.io/amazon/index.html)
+    Following Veitch et al. https://arxiv.org/abs/2106.00545 to Introduce Spurious Corelations
+    A 30M Dataset after Processing
+    '''
+
+    def __init__(self, root):
+        self.num_classes = 2
+        super().__init__(root)
+    
+    def _load_process(self, root):
+        # review df
+        cols = {'asin', 'reviewText', 'overall'}
+
+        rows = []
+        with open(root + "Clothing_Shoes_and_Jewelry.json") as f:
+            for line in f:
+                obj = json.loads(line)
+                rows.append({k: obj.get(k) for k in cols})
+
+        df = pd.DataFrame(rows)
+        df['asin'] = df['asin'].astype('string')
+
+        # meta data
+        cols = {'asin', 'category'}
+
+        rows = []
+        with open(root + "meta_Clothing_Shoes_and_Jewelry.json") as f:
+            for line in f:
+                obj = json.loads(line)
+                rows.append({k: obj.get(k) for k in cols})
+
+        meta = pd.DataFrame(rows)
+        meta.loc[:, 'asin'] = meta['asin'].astype('string')
+        df_merged = pd.merge(df, meta, on='asin', how='left')
+        df_merged = df_merged.dropna().copy()
+        df_merged['cloth'] = df_merged['category'].apply(lambda x: 1 if 'Clothing' in x else 0)
+        df_merged['overall'] = df_merged['overall'].astype(int)
+        df_merged = df_merged[df_merged['overall'] != 3].copy()
+        df_merged['label'] = df_merged['overall'].apply(lambda x: 1 if x > 3 else 0)
+        df_merged.reset_index(inplace=True)
+        df_merged = df_merged[['reviewText', 'cloth', 'label']].copy()
+        return df_merged
+    
+    def _process(self, root):
+        self.text_col = 'reviewText'
+        self.attribute_col = 'cloth'
+        self.label_col = 'label'
+        df = self._load_process(root)
         return df
