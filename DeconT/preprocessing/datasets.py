@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-from typing import Union, List
+from typing import Union, List, Tuple
 from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd, load_data
 from DeconT.preprocessing.utils import print_pretty_table
 import random
@@ -22,7 +22,25 @@ class ProvenanceShiftDataset:
         self.alpha_empirical_min = 0.1
         self.data = self._process(root)
 
-    def _get_attribute_label_cnt(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> np.array:
+    def _get_attribute_label_cnt(self, 
+                                 data: pd.DataFrame, 
+                                 attribute_col: str, 
+                                 label_col: str) -> np.array:
+        """
+        Calculate the count of each attribute-label combination in the dataset.
+
+        Return a 2D array where each cell [i, j] represents the count of 
+        samples where the attribute value equals i and the label value equals j.
+
+        Args:
+            data (pd.DataFrame): The input DataFrame to split
+            attribute_col (str): The name of the column containing attribute values
+            label_col (str): The name of the column containing label values
+
+        Returns:
+            np.array: A 2D array of shape (n_attribute, n_label) where each element 
+                represents the count of samples for a specific attribute-label combination
+        """
         attribute_label_cnt = np.zeros((self.n_attribute, self.n_label))
         for attribute in sorted(data[attribute_col].unique()):
             for label in sorted(data[label_col].unique()):
@@ -30,7 +48,26 @@ class ProvenanceShiftDataset:
                     data[(data[attribute_col] == attribute) & (data[label_col] == label)])
         return attribute_label_cnt
 
-    def _alpha_to_joint_distribution(self, alpha: Union[float, List[float]], prior_y: float, prior_z: float):
+    def _alpha_to_joint_distribution(self, 
+                                     alpha: Union[float, List[float]], 
+                                     prior_y: float, 
+                                     prior_z: float) -> np.array:
+        """
+        Convert alpha value to joint distribution matrix.
+
+        The alpha parameter is defined as alpha = P(Y=1|Z=0) / p(Y=1|Z=1).
+        Given the marginal distributions prior_y = P(Y) and prior_z = P(z),
+        Compute the 2x2 joint distribution matrix P(Y,Z).
+
+        Args:
+            alpha (float or List[float]) The ratio of conditional probabilities P(Y=1|Z=0) / P(Y=1|Z=1)
+            prior_y (float): Marginal distribution P(Y)
+            prior_z (float): Marginal probability P(Z)
+
+        Returns: joint_distribution_matrix (numpy.ndarray):
+            2x2 joint distribution matrix where rows represent Z values (0,1)
+            and columns represent Y values (0,1)
+        """
         if isinstance(alpha, float):
             p_z0_y1 = prior_y * (1-prior_z) / (1 - (1-alpha)*prior_z)
             p_z1_y1 = prior_y * prior_z * alpha / (1 - (1-alpha)*prior_z)
@@ -42,7 +79,30 @@ class ProvenanceShiftDataset:
         else:
             return NotImplementedError
 
-    def _train_test_split(self, df, p=0.8, id_column=None):
+    def _train_test_split(self, df, p=0.8, id_column=None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+        """
+        Split a DataFrame into training and testing sets.
+
+        If id_column is None, splits the DataFrame randomly. If id_column is provided,
+        ensures that all rows with the same ID are in the same set (either all in train
+        or all in test) to avoid data leakage.
+
+        Args:
+            df (pandas.DataFrame): The input DataFrame to split
+            p (float or int): Proportion of samples to include in training set.
+                             If p <= 1, it's treated as a proportion. If p > 1, 
+                             it's treated as an absolute number of samples.
+            id_column (str, optional): Column name to use for grouping samples.
+                                      If provided, all rows with the same ID will
+                                      be assigned to the same set.
+
+        Returns:
+            tuple: A tuple containing (train_df, test_df) - the training and testing DataFrames
+
+        Example:
+            >>> train_df, test_df = self._train_test_split(df, p=0.8)
+            >>> train_df, test_df = self._train_test_split(df, p=0.8, id_column='patient_id')
+        """
         assert p >= 0
         sample_size = int(p * len(df)) if float(p) <= 1 else int(p)
         if id_column is None:
@@ -78,11 +138,33 @@ class ProvenanceShiftDataset:
 
     def _split(self,
                data: pd.DataFrame,
-               n: int, joint_distribution: Union[List[float], np.array],
+               n: int, 
+               joint_distribution: Union[List[float], np.array],
                attribute_col: str,
                label_col: str,
                replace: bool = False,
                shuffle: bool = True) -> pd.DataFrame:
+        """
+        Split data according to joint distribution of attributes and labels.
+
+        Sample the input DataFrame based on a specified joint distribution of attributes and labels. 
+        It ensures that the total number of samples matches the requested count 'n' while respecting the proportions
+        defined in the joint distribution.
+
+        Args:
+            data (pd.DataFrame): The input DataFrame to split
+            n (int): Total number of samples to return
+            joint_distribution (Union[List[float], np.array]): Joint distribution of
+                attributes and labels, where each element represents the proportion
+                for a specific (attribute, label) combination
+            attribute_col (str): The name of the column containing attribute values
+            label_col (str): The name of the column containing label values
+            replace (bool, optional): Whether to sample with replacement. Defaults to False
+            shuffle (bool, optional): Whether to shuffle the resulting subset. Defaults to True
+
+        Returns:
+            pd.DataFrame: Subset of the input data following the specified joint distribution
+        """
         sample_matrix = n * joint_distribution
         subset = []
         cnt = 0
@@ -113,7 +195,26 @@ class ProvenanceShiftDataset:
             subset = subset.sample(frac=1).reset_index(drop=True)
         return subset
 
-    def _get_maximum_sample_size(self, distribution_matrixes: List, data: pd.DataFrame, attribute_col: str, label_col: str):
+    def _get_maximum_sample_size(self, 
+                                 distribution_matrixes: List, 
+                                 data: pd.DataFrame, 
+                                 attribute_col: str, 
+                                 label_col: str) -> int:
+        """
+        Calculate the maximum sample size based on joint distributions of attribute-label.
+
+        Args:
+            distribution_matrixes (List): A list of joint distribution matrices that define
+                the expected proportions for each attribute-label combination.
+            data (pd.DataFrame): The input dataset containing the samples.
+            attribute_col (str): The name of the column containing attribute values
+            label_col (str): The name of the column containing label values
+
+        Returns:
+            int: The maximum sample size that satisfies all distribution constraints.
+                This represents the minimum number of samples possible across all
+                distribution matrix constraints.
+        """
         maximum_sample_size = len(data)
         attribute_label_cnt = self._get_attribute_label_cnt(
             data, attribute_col, label_col)
@@ -126,20 +227,36 @@ class ProvenanceShiftDataset:
                 maximum_sample_size = sample_size_alpha
         return maximum_sample_size
 
-    def _split_alpha_binary(self, data: pd.DataFrame, n: int, alphas: Union[List[float], int, float], prior_y: float, prior_z: float, attribute_col: str, label_col: str, inplace=True, replace=False) -> List:
-        """Split a dataset according to a set of priors for each likelihood.
+    def _split_alpha_binary(self, 
+                            data: pd.DataFrame, 
+                            n: int, 
+                            alphas: Union[List[float], int, float], 
+                            prior_y: float, 
+                            prior_z: float, 
+                            attribute_col: str, 
+                            label_col: str, 
+                            inplace=True, 
+                            replace=False) -> List:
+        """
+        Split data into subsets based on alpha values in binary cases.
 
         Args:
-            data (pd.DataFrame): The data to be split
-            n (int): Sample size
-            alpha (List[float]): The list of the posterior (alpha)
-            prior_y (float): P(Y)
-            prior_z (float): P(Z)
-            attribute_col(str): The confounder column name
-            label_col (str): The label column name
+            data (pd.DataFrame): Input dataframe to be split
+            n (int): Number of samples to include in each subset
+            alphas (Union[List[float], int, float]): Alpha value(s) representing the ratio 
+                P(Y=1|Z=1)/P(Y=1|Z=0). Can be a single value or list of values.
+            prior_y (float): Marginal distribution P(Y)
+            prior_z (float): Marginal distribution P(Z)
+            attribute_col (str): The name of the column containing attribute values
+            label_col (str): The name of the column containing label values
+            inplace (bool, optional): If True, removes selected samples from original data. 
+                Defaults to True.
+            replace (bool, optional): If True, allows sampling with replacement. 
+                Defaults to False.
 
-        Return
-            subsets: Union[pd.Dataframe, List[pd.Dataframe]] The (list of) df given alphas.
+        Returns:
+            List: List of data subsets. Returns single subset if only one alpha value provided,
+                  otherwise returns list of subsets corresponding to each alpha value.
         """
         subsets = []
         if isinstance(alphas, float) or isinstance(alphas, int):
@@ -155,10 +272,35 @@ class ProvenanceShiftDataset:
             subsets.append(subset)
         return subsets[0] if len(subsets) == 1 else subsets
 
-    def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str):
+    def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> float:
+        """
+        Calculate the alpha = P(Y=1|Z=1)/P(Y=1|Z=0) in the binary case.
+
+        Args:
+            data (pd.DataFrame): The input dataset containing the attribute and label columns
+            attribute_col (str): The name of the column containing the binary attribute values
+            label_col (str): The name of the column containing the binary label values
+
+        Returns:
+            float: A single float value representing the ratio 
+                  P(Y=1|Z=1)/P(Y=1|Z=0) where Y is the label and Z is the attribute
+        """
         return [self._get_alpha(data, attribute_col, label_col)[1][1]]
 
-    def _get_alpha(self, data: pd.DataFrame, attribute_col: str, label_col: str):
+    def _get_alpha(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
+        """
+        Calculate the alpha matrix for a given dataset based on attribute and label columns.
+
+        Args:
+            data (pd.DataFrame): Input dataframe
+            attribute_col (str): The name of the column containing attribute values
+            label_col (str): The name of the column containing label values
+
+        Returns:
+            list: A matrix (list of lists) where each element [i][j] represents the ratio
+                  of probability of label j given attribute i versus probability of label j
+                  given all other attributes
+        """
         n_attribute = len(data[attribute_col].unique())
         n_label = len(data[label_col].unique())
         alpha_matrix = []
@@ -169,11 +311,25 @@ class ProvenanceShiftDataset:
                     lambda x: 1 if x == j else 0).mean()
                 denominator = data[data[attribute_col] != i][label_col].apply(
                     lambda x: 1 if x == j else 0).mean()
-                term.append(numerator/denominator)
+                term.append(numerator/(denominator + 1e-8))
             alpha_matrix.append(term)
         return alpha_matrix
 
-    def _get_alpha_boundary(self, prior_y: float, prior_z: float):
+    def _get_alpha_boundary(self, prior_y: float, prior_z: float) -> Tuple[float, float]:
+        """
+        Caculate the alpha boundary given the marginal distribution P(Y) and P(Z)
+
+        Args:
+            prior_y (float): Marginal distribution P(Y)
+            prior_z (float): Marginal distribution P(Z)
+
+        Returns:
+            alpha_min (float): The minimum allowable alpha value, constrained by
+                  empirical minimum and a calculated lower bound
+            alpha_max (float): The maximum allowable alpha value, determined by
+                  empirical maximum when prior_z >= prior_y, otherwise calculated
+                  from the relationship between prior_y and prior_z
+        """
         alpha_min = max(self.alpha_empirical_min,
                         (prior_y + prior_z - 1) / (prior_z + 1e-8))
         if prior_z >= prior_y:
@@ -182,7 +338,36 @@ class ProvenanceShiftDataset:
             alpha_max = (1 - prior_z) / (prior_y - prior_z)
         return alpha_min, alpha_max
 
-    def _get_maximum_sample_size_alpha(self, alphas: Union[List, int, float], data: pd.DataFrame, attribute_col: str, label_col: str, prior_y: float, prior_z: float):
+    def _get_maximum_sample_size_alpha(self, 
+                                       alphas: Union[List, int, float], 
+                                       data: pd.DataFrame, 
+                                       attribute_col: str, 
+                                       label_col: str, 
+                                       prior_y: float, 
+                                       prior_z: float) -> int:
+        """
+        Calculate the maximum sample size for given alpha values using joint distribution.
+
+        First compute the maximum sample size required for the given alpha values
+        by converting each alpha to a joint distribution and then determining the
+        maximum sample size needed based on the provided data and columns.
+
+        Args:
+            alphas: A single alpha value or list of alpha values to process
+            data (pd.DataFrame): Input dataframe
+            attribute_col (str): The name of the column containing attribute values
+            label_col (str): The name of the column containing label values
+            prior_y (float): Marginal distribution P(Y)
+            prior_z (float): Marginal distribution P(Z)
+
+        Returns:
+            The maximum sample size calculated for the given alpha values
+
+        Note:
+            If a single alpha value is provided, it will be converted to a list
+            before processing. Each alpha value is converted to a joint distribution
+            using the _alpha_to_joint_distribution method.
+        """
         distribution_matrixes = []
         if isinstance(alphas, int) or isinstance(alphas, float):
             alphas = [alphas]
@@ -204,7 +389,35 @@ class ProvenanceShiftDataset:
                     pz: float = None,
                     random_state: int = 42,
                     verbose: bool = True
-                    ):
+                    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+        """
+        Split the dataset into training, validation, and test sets.
+        If sampling parameters given, perform alpha-split for training and 
+        testing data with specified alpha values.
+
+        Args:
+            train_size (Union[int, float], optional): Size of training set. If None,
+                uses maximum possible sample size
+            validation_size (Union[int, float]): Size of validation set (default: 0.1)
+            test_size (Union[int, float]): Size of test set (default: 0.2)
+            random_state (int): Random seed for reproducibility (default: 42)
+            verbose (bool): If True, prints dataset characteristics and tables
+
+            Sampling Args:
+                n_test_env (int): Number of test environments (alpha values) to generate
+                alpha_train (float, optional): A sampling parameter to determine the
+                    alpha value for training set. If None, uses the native training distribution
+                alpha_test (List, optional): List of alpha values for test sets. If None,
+                    generates alpha values logarithmically spaced between boundary values
+                prior_y (float): A sampling parameter to determine the marginal distribution P(Y).
+                prior_z (float): A sampling parameter to determine the marginal distribution P(Z)
+
+        Returns:
+            tuple: (train_df, val_df, test_dict) where:
+                - train_df: Training dataframe
+                - val_df: Validation dataframe
+                - test_dict: Dictionary mapping alpha values to test dataframes
+        """
         random.seed(random_state)
         np.random.seed(random_state)
         id_column = getattr(self, "id_column", None)
@@ -225,14 +438,14 @@ class ProvenanceShiftDataset:
             # Use the alpha in the train set
             alpha_train = self._get_alpha_binary(
                 train_df, attribute_col, label_col)
-            print("Using the Native Training Distribution")     
+            print("Using the Native Training Distribution")
         if alpha_test is None:
             alpha_min, alpha_max = self._get_alpha_boundary(py, pz)
             alpha_test_log = np.linspace(np.log10(alpha_min), np.log10(
                 alpha_max), num=n_test_env, endpoint=True)
             alpha_test = np.array([10**x for x in alpha_test_log])
         max_train_sample = self._get_maximum_sample_size_alpha(
-                alpha_train, train_df, attribute_col, label_col, py, pz)
+            alpha_train, train_df, attribute_col, label_col, py, pz)
         if train_size is None:
             self.n_train_sample = max_train_sample
         else:
@@ -240,9 +453,8 @@ class ProvenanceShiftDataset:
                 len(self.data) * train_size) if float(train_size) < 1 else train_size
             self.n_train_sample = max_train_sample if train_size > max_train_sample else train_size
 
-        
         max_test_sample = self._get_maximum_sample_size_alpha(
-                alpha_test, test_df, attribute_col, label_col, py, pz)
+            alpha_test, test_df, attribute_col, label_col, py, pz)
         if test_size is None:
             self.n_test_sample = max_test_sample
         else:
@@ -257,7 +469,8 @@ class ProvenanceShiftDataset:
 
         print(f"Subsampling the TrainingSet {len(train_df)} Training Samples")
         print(f"Train Alpha: {alpha_train}")
-        print(f"Maximun Train Subsampling Size={max_train_sample} from {len(train_df)} Training Samples")
+        print(
+            f"Maximun Train Subsampling Size={max_train_sample} from {len(train_df)} Training Samples")
         train_split = self._split_alpha_binary(
             train_df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
 
@@ -266,10 +479,11 @@ class ProvenanceShiftDataset:
             len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
         train_df, val_df = self._train_test_split(
             train_split, validation_size, id_column)
-        
+
         print(f"Subsampling TestSets from {len(test_df)} Samples")
         print(f"Test Alphas: {[round(alpha, 2) for alpha in alpha_test]}")
-        print(f"Maximun Test Subsampling Size={max_test_sample} from {len(test_df)} Testing Samples")
+        print(
+            f"Maximun Test Subsampling Size={max_test_sample} from {len(test_df)} Testing Samples")
         test_split = self._split_alpha_binary(
             test_df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
 
@@ -282,13 +496,13 @@ class ProvenanceShiftDataset:
         print(f"# Train: {len(train_df)}")
         print(f"# Val: {len(val_df)}")
         print(f"# Test: {self.n_test_sample}")
-        
+
         if verbose:
             # for test_df in test_split:
             #     print_pretty_table(train_df, test_df, val_df,
             #                        self.label_col, self.attribute_col)
             print_pretty_table(train_df, test_split, val_df,
-                                   self.label_col, self.attribute_col)
+                               self.label_col, self.attribute_col)
         return train_df, val_df, test_dict
 
     def _process(self):
@@ -314,6 +528,7 @@ class SHAC(ProvenanceShiftDataset):
         shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
         shac.Drug = shac.Drug.astype(int)
         return shac
+
 
 class SHAC_test(ProvenanceShiftDataset):
     def __init__(self, root):
@@ -386,6 +601,7 @@ class CD(ProvenanceShiftDataset):
         df = self._load_process_CD(root)
         return df
 
+
 class Amazon_Reviews_2018(ProvenanceShiftDataset):
     '''
     Amazon Reviews Data(2018, https://nijianmo.github.io/amazon/index.html)
@@ -396,7 +612,7 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
     def __init__(self, root):
         self.num_classes = 2
         super().__init__(root)
-    
+
     def _load_process(self, root):
         # review df
         cols = {'asin', 'reviewText', 'overall'}
@@ -423,14 +639,16 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         meta.loc[:, 'asin'] = meta['asin'].astype('string')
         df_merged = pd.merge(df, meta, on='asin', how='left')
         df_merged = df_merged.dropna().copy()
-        df_merged['cloth'] = df_merged['category'].apply(lambda x: 1 if 'Clothing' in x else 0)
+        df_merged['cloth'] = df_merged['category'].apply(
+            lambda x: 1 if 'Clothing' in x else 0)
         df_merged['overall'] = df_merged['overall'].astype(int)
         df_merged = df_merged[df_merged['overall'] != 3].copy()
-        df_merged['label'] = df_merged['overall'].apply(lambda x: 1 if x > 3 else 0)
+        df_merged['label'] = df_merged['overall'].apply(
+            lambda x: 1 if x > 3 else 0)
         df_merged.reset_index(inplace=True)
         df_merged = df_merged[['reviewText', 'cloth', 'label']].copy()
         return df_merged
-    
+
     def _process(self, root):
         self.text_col = 'reviewText'
         self.attribute_col = 'cloth'
