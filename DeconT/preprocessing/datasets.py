@@ -271,7 +271,7 @@ class ProvenanceShiftDataset:
             subsets.append(subset)
         return subsets[0] if len(subsets) == 1 else subsets
 
-    def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> float:
+    def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
         """
         Calculate the alpha = P(Y=1|Z=1)/P(Y=1|Z=0) in the binary case.
 
