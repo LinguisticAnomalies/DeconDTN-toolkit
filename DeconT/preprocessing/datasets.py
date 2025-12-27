@@ -9,7 +9,6 @@ import json
 DATASETS = [
     "SHAC"
     "HateSpeech"
-    "CD"
     "Amazon_Reviews_2018"
 ]
 
@@ -573,32 +572,6 @@ class HateSpeech(ProvenanceShiftDataset):
         self.attribute_col = 'domain'
         self.label_col = 'label'
         df = self._load_process_hatespeech(root)
-        return df
-
-
-class CD(ProvenanceShiftDataset):
-    def __init__(self, root):
-        self.num_classes = 2
-        super().__init__(root)
-
-    def _load_process_CD(self, root):
-        # TODO: temporally use hard coding
-        df_all = load_cd(
-            data_path_avh="/edata/CohenLybarger/xiruo_Project/cognitive_distortions_GitLab/analyses/step400_avh_10_Category_4_Bucket_data/client_corpus/corpus.csv",
-            data_path_r56="/edata/CohenLybarger/xiruo_Project/cognitive_distortions_GitLab/analyses/step500_r56_10_Category_data/client_corpus/corpus.csv",
-        )
-        df_all = pd.concat([df_all["avh"], df_all["r56"]])
-        df_all['dfSource'] = df_all['dfSource'].apply(
-            lambda x: 0 if x == 'avh' else 1)
-        df = df_all[['text', 'label_binary', 'dfSource']]
-        df = df.dropna()
-        return df
-
-    def _process(self, root):
-        self.text_col = 'text'
-        self.attribute_col = 'dfSource'
-        self.label_col = 'label_binary'
-        df = self._load_process_CD(root)
         return df
 
 

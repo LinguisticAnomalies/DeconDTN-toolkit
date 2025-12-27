@@ -41,7 +41,6 @@ The [currently available datasets](./DeconT/preprocessing//datasets.py) are:
 * AmazonReviews ([Ni et al., 2019](https://aclanthology.org/D19-1018/)) from [Veith et al., 2021](https://arxiv.org/abs/2106.00545)
 * SHAC [(Lybarger et al., 2021](https://www.sciencedirect.com/science/article/pii/S1532046420302598)) [[Access Form](https://docs.google.com/forms/d/e/1FAIpQLSfwjnr_yqBTQhmGvpJqNdd01XwdnPEnCuaOGHCNaTH-2kmnvQ/viewform)]
 * HateSpeech
-* Cognitive Distortion (upon request)
 
 
 ## Installation
