@@ -135,10 +135,11 @@ class ProvenanceShiftDataset:
                     train_ids.append(row[id_column])
                     cumulative += row['count']
                 else:
+                    train_ids.append(row[id_column]) # edge case
                     break
 
-            # Split the DataFrame
-            train_df = df[df[id_column].isin(train_ids)].copy()
+            # Split and prune the DataFrame
+            train_df = df[df[id_column].isin(train_ids)].iloc[:sample_size, :].copy()
             test_df = df[~df[id_column].isin(train_ids)].copy()
 
         return train_df, test_df
