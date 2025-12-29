@@ -285,7 +285,7 @@ def id_aware_split(
 def calc_conditional_prob(df: pd.DataFrame, z_value: int, label_col='target', domain_col='confounder') -> float:
         """Calculate P(Y=1|Z=z)"""
         subset = df[df[domain_col] == z_value]
-        return len(subset[subset[label_col] == 1]) / len(subset)  
+        return len(subset[subset[label_col] == 1]) / (len(subset) + 1e-9)
 
 def _sample_to_size(
     df: pd.DataFrame,
