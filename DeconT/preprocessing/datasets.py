@@ -115,7 +115,7 @@ class ProvenanceShiftDataset:
         if id_column is None:
             df = df.sample(frac=1).reset_index(drop=True)
             df["set"] = "test"
-            df.loc[sample_size:, "set"] = "train"
+            df.iloc[:sample_size, df.columns.get_loc("set")] = "train"
             train_df = df[df["set"] == "train"]
             test_df = df[df["set"] == "test"]
         else:
@@ -446,13 +446,20 @@ class ProvenanceShiftDataset:
 
         # w/o Sampling
         if not n_test_env and not alpha_train and not alpha_test and not py and not pz:
+            shrink_ratio = len(self.data) / (train_size + validation_size + test_size)
+            if shrink_ratio < 1:
+                logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
+                train_size = int(train_size * shrink_ratio)
+                validation_size = int(validation_size * shrink_ratio)
+                test_size = int(test_size * shrink_ratio)
+            logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
             # Train-test split
-            remain_df, test_df = self._train_test_split(
-                self.data, test_size, id_column)
-            _, train_df = self._train_test_split(
-                remain_df, train_size + validation_size, id_column)
-            train_df, val_df = self._train_test_split(
-                train_df, validation_size, id_column)
+            train_df, remain_df = self._train_test_split(
+                self.data, train_size, id_column)
+            val_df, remain_df = self._train_test_split(
+                remain_df, validation_size, id_column)
+            test_df, _ = self._train_test_split(
+                remain_df, test_size, id_column)
             if verbose:
                 print_pretty_table(train_df, test_df, val_df,
                                 self.label_col, self.attribute_col)
