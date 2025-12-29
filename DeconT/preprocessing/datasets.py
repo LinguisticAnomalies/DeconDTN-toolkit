@@ -387,12 +387,12 @@ class ProvenanceShiftDataset:
         return self._get_maximum_sample_size(distribution_matrixes, data, attribute_col, label_col)
 
     def alpha_split(self,
-                    n_test_env: int = 10,
-                    alpha_train: float = None,
-                    alpha_test: List = None,
-                    train_size: Union[int, float] = None,
+                    train_size: Union[int, float] = 0.7,
                     validation_size: Union[int, float] = 0.1,
                     test_size: Union[int, float] = 0.2,
+                    n_test_env: int = None,
+                    alpha_train: float = None,
+                    alpha_test: List = None,
                     py: float = None,
                     pz: float = None,
                     random_state: int = 42,
@@ -411,104 +411,198 @@ class ProvenanceShiftDataset:
             random_state (int): Random seed for reproducibility (default: 42)
             verbose (bool): If True, prints dataset characteristics and tables
 
-            Sampling Args:
-                n_test_env (int): Number of test environments (alpha values) to generate
-                alpha_train (float, optional): A sampling parameter to determine the
-                    alpha value for training set. If None, uses the native training distribution
-                alpha_test (List, optional): List of alpha values for test sets. If None,
-                    generates alpha values logarithmically spaced between boundary values
-                prior_y (float): A sampling parameter to determine the marginal distribution P(Y).
-                prior_z (float): A sampling parameter to determine the marginal distribution P(Z)
+            n_test_env (int): Number of test environments (alpha values) to generate
+            alpha_train (float, optional): A sampling parameter to determine the
+                alpha value for training set. If None, uses the native training distribution
+            alpha_test (List, optional): List of alpha values for test sets. If None,
+                generates alpha values logarithmically spaced between boundary values
+            py (float): A sampling parameter to determine the marginal distribution P(Y).
+            pz (float): A sampling parameter to determine the marginal distribution P(Z)
 
         Returns:
             tuple: (train_df, val_df, test_dict) where:
                 - train_df: Training dataframe
                 - val_df: Validation dataframe
                 - test_dict: Dictionary mapping alpha values to test dataframes
+        
+        Note:
+            If none of the sampling args (n_test_env, alpha_train, alpha_test, prior_y, 
+            prior_z) provided, return without sampling the dataframe. 
         """
         random.seed(random_state)
         np.random.seed(random_state)
         id_column = getattr(self, "id_column", None)
         attribute_col = self.attribute_col
         label_col = self.label_col
-        # Train-test split
-        train_df, test_df = self._train_test_split(
-            self.data, test_size, id_column)
-        self.n_attribute = len(train_df[attribute_col].unique())
-        self.n_label = len(train_df[label_col].unique())
+        train_size = int(
+                len(self.data) * train_size) if float(train_size) < 1 else train_size
+        validation_size = int(
+            len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
+        test_size = int(
+                len(self.data) * test_size) if float(test_size) < 1 else test_size
+        self.n_attribute = len(self.data[attribute_col].unique())
+        self.n_label = len(self.data[label_col].unique())
 
-        # Default value initialization
+
+        # w/o Sampling
+        if not n_test_env and not alpha_train and not alpha_test and not py and not pz:
+            # Train-test split
+            remain_df, test_df = self._train_test_split(
+                self.data, test_size, id_column)
+            _, train_df = self._train_test_split(
+                remain_df, train_size + validation_size, id_column)
+            train_df, val_df = self._train_test_split(
+                train_df, validation_size, id_column)
+            if verbose:
+                print_pretty_table(train_df, test_df, val_df,
+                                self.label_col, self.attribute_col)
+            return train_df, val_df, test_df
+        # w/ Sampling
+        # Default sampling value initialization
+        if n_test_env is None:
+            n_test_env = 10
+            logger.info(f"Default number of test distributions: %d" % n_test_env)
         if py is None:
-            py = train_df[label_col].mean()
+            py = self.data[label_col].mean()
+            logger.info(f"Using the Native P(Y) %.2f" % py)
         if pz is None:
-            pz = train_df[attribute_col].mean()
+            pz = self.data[attribute_col].mean()
+            logger.info(f"Using the Native P(Y) %.2f" % pz)
         if alpha_train is None:
-            # Use the alpha in the train set
+            # Use the alpha in the dataset
             alpha_train = self._get_alpha_binary(
-                train_df, attribute_col, label_col)
-            print("Using the Native Training Distribution")
+                self.data, attribute_col, label_col)[0]
+            logger.info("Using the Native Alpha Value %.2f" % alpha_train)
         if alpha_test is None:
             alpha_min, alpha_max = self._get_alpha_boundary(py, pz)
             alpha_test_log = np.linspace(np.log10(alpha_min), np.log10(
                 alpha_max), num=n_test_env, endpoint=True)
             alpha_test = np.array([10**x for x in alpha_test_log])
-        max_train_sample = self._get_maximum_sample_size_alpha(
-            alpha_train, train_df, attribute_col, label_col, py, pz)
-        if train_size is None:
-            self.n_train_sample = max_train_sample
-        else:
-            train_size = int(
-                len(self.data) * train_size) if float(train_size) < 1 else train_size
-            self.n_train_sample = max_train_sample if train_size > max_train_sample else train_size
-
-        max_test_sample = self._get_maximum_sample_size_alpha(
-            alpha_test, test_df, attribute_col, label_col, py, pz)
-        if test_size is None:
-            self.n_test_sample = max_test_sample
-        else:
-            test_size = int(
-                len(self.data) * test_size) if float(test_size) < 1 else test_size
-            self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
-
+        
         self.py = py
         self.pz = pz
         self.alpha_train = alpha_train
         self.alpha_test = alpha_test
+        
+        # Get the joint distributions of 
+        train_joint_distributions = self._alpha_to_joint_distribution(alpha_train, py, pz)
+        test_joint_distributions =  np.array([self._alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
+        # Flat the 2D joint distributions
+        test_joint_distributions = test_joint_distributions.reshape(len(test_joint_distributions), -1)
+        # Use a shared subset to create the test subsets
+        # The minimun size of the suset = n_ij / max([p_ij for p_ij in p for p in joint_distribution ])
+        # Get the nomalized maximum of P(Y, Z)
+        test_joint_distributions = test_joint_distributions.max(axis=0)
+        test_joint_distributions = test_joint_distributions / test_joint_distributions.sum()
+        test_joint_distributions = test_joint_distributions.reshape(train_joint_distributions.shape)
 
-        print(f"Subsampling the TrainingSet {len(train_df)} Training Samples")
-        print(f"Train Alpha: {alpha_train}")
-        print(
-            f"Maximun Train Subsampling Size={max_train_sample} from {len(train_df)} Training Samples")
-        train_split = self._split_alpha_binary(
-            train_df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+        # Get the weighted joint distribution with the train split
+        weighted_joint_distribution = train_joint_distributions * (train_size + validation_size) + test_joint_distributions * test_size
+        weighted_joint_distribution = weighted_joint_distribution / weighted_joint_distribution.sum()
+        
+        # Get the maximun sample size based on the weighted joint distribution
+        max_sample_size = self._get_maximum_sample_size(weighted_joint_distribution, self.data, self.attribute_col, self.label_col)
+        logger.info(f"Maximun Dataset Size = %d after Sampling Based on the Sampling Configuation" % max_sample_size)
+        
+        # Get the train-val-test sample size
+        shrink_ratio = max_sample_size / (train_size + validation_size + test_size)
+        if shrink_ratio < 1:
+            logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
+            train_size = int(train_size * shrink_ratio)
+            validation_size = int(validation_size * shrink_ratio)
+            test_size = int(test_size * shrink_ratio)
+        logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
 
-        # validation_size based on the full set
-        validation_size = int(
-            len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
-        train_df, val_df = self._train_test_split(
-            train_split, validation_size, id_column)
-
-        print(f"Subsampling TestSets from {len(test_df)} Samples")
-        print(f"Test Alphas: {[round(alpha, 2) for alpha in alpha_test]}")
-        print(
-            f"Maximun Test Subsampling Size={max_test_sample} from {len(test_df)} Testing Samples")
+        # Split
+        df = self.data.copy()
+        train_df = self._split_alpha_binary(
+                df, train_size, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+        df = pd.concat([df, train_df]).drop_duplicates(keep=False)
+        val_df = self._split_alpha_binary(
+            df, validation_size, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+        df = pd.concat([df, train_df]).drop_duplicates(keep=False)
         test_split = self._split_alpha_binary(
-            test_df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
-
-        train_df.reset_index(inplace=True)
-        val_df.reset_index(inplace=True)
+            df, test_size, alpha_test, py, pz, attribute_col, label_col, inplace=False)
         test_dict = {f"alpha=%.2f" % round(
             alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
-        print()
-        print("Dataset Characteristics: ")
-        print(f"# Train: {len(train_df)}")
-        print(f"# Val: {len(val_df)}")
-        print(f"# Test: {self.n_test_sample}")
+
+        # V2: Conduct a priority-based sampling
+        # df = self.data.copy()
+        # print(len(df))
+        # # Meet the need of the test set
+        # if prioritize_test:
+        #     max_test_sample = self._get_maximum_sample_size_alpha(
+        #         alpha_test, df, attribute_col, label_col, py, pz)
+        #     self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
+        #     test_split = self._split_alpha_binary(
+        #         df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
+        #     test_split_concat = pd.concat([subset for subset in test_split])
+        #     df = pd.concat([df, test_split_concat]).drop_duplicates(keep=False)
+        #     print(len(df))
+            
+        #     max_train_sample = self._get_maximum_sample_size_alpha(
+        #         alpha_train, df, attribute_col, label_col, py, pz)  
+        #     self.n_train_sample = max_train_sample if train_size + validation_size > max_train_sample else train_size + validation_size
+        #     train_split = self._split_alpha_binary(
+        #         df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+        #     train_df, val_df = self._train_test_split(
+        #         train_split, validation_size, id_column)
+        # else:
+        #     max_train_sample = self._get_maximum_sample_size_alpha(
+        #         alpha_train, df, attribute_col, label_col, py, pz)  
+        #     self.n_train_sample = max_train_sample if train_size + validation_size > max_train_sample else train_size + validation_size
+        #     train_split = self._split_alpha_binary(
+        #         df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+        #     train_df, val_df = self._train_test_split(
+        #         train_split, validation_size, id_column)
+        #     df = pd.concat([df, train_split]).drop_duplicates(keep=False)
+        #     print(len(df))
+        #     max_test_sample = self._get_maximum_sample_size_alpha(
+        #         alpha_test, df, attribute_col, label_col, py, pz)
+        #     print(max_test_sample)
+        #     self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
+        #     test_split = self._split_alpha_binary(
+        #         df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
+        # test_dict = {f"alpha=%.2f" % round(
+        #     alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
+        
+        # max_train_sample = self._get_maximum_sample_size_alpha(
+        #     alpha_train, train_df, attribute_col, label_col, py, pz)  
+        # self.n_train_sample = max_train_sample if train_size > max_train_sample else train_size
+        # max_test_sample = self._get_maximum_sample_size_alpha(
+        #     alpha_test, test_df, attribute_col, label_col, py, pz)
+        # self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
+
+
+        # V3: Train-test native Sampling
+        # logger.info(f"Subsampling the TrainingSet {len(train_df)} Training Samples")
+        # logger.info(f"Train Alpha: {alpha_train}")
+        # logger.info(
+        #     f"Maximun Train Subsampling Size={max_train_sample} from {len(train_df)} Training Samples")
+        # train_split = self._split_alpha_binary(
+        #     train_df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+
+        # # validation_size based on the full set
+        # train_df, val_df = self._train_test_split(
+        #     train_split, validation_size, id_column)
+
+        # logger.info(f"Subsampling TestSets from {len(test_df)} Samples")
+        # logger.info(f"Test Alphas: {[round(alpha, 2) for alpha in alpha_test]}")
+        # logger.info(
+        #     f"Maximun Test Subsampling Size={max_test_sample} from {len(test_df)} Testing Samples")
+        # test_split = self._split_alpha_binary(
+        #     test_df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
+
+        # train_df.reset_index(inplace=True)
+        # val_df.reset_index(inplace=True)
+        # test_dict = {f"alpha=%.2f" % round(
+        #     alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
+        # logger.info("Dataset Characteristics: ")
+        # logger.info(f"# Train: {len(train_df)}")
+        # logger.info(f"# Val: {len(val_df)}")
+        # logger.info(f"# Test: {self.n_test_sample}")
 
         if verbose:
-            # for test_df in test_split:
-            #     print_pretty_table(train_df, test_df, val_df,
-            #                        self.label_col, self.attribute_col)
             print_pretty_table(train_df, test_split, val_df,
                                self.label_col, self.attribute_col)
         return train_df, val_df, test_dict
