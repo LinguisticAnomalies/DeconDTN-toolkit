@@ -187,8 +187,9 @@ class ProvenanceShiftDataset:
             d = data[(data[attribute_col] == attri)
                      & (data[label_col] == label)]
             # Not enough sample, return all
-            if len(d) <= sample_size:
+            if len(d) < sample_size:
                 d_x_y = d
+                logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (sample_size, len(d)))
             else:
                 if not last_subset and len(d) > sample_size:
                     sample_size += 1
