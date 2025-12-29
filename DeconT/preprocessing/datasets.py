@@ -5,6 +5,14 @@ from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen,
 from DeconT.preprocessing.utils import print_pretty_table
 import random
 import json
+import logging
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)-5s %(message)s",
+    datefmt="%Y/%m/%d %H:%M:%S"
+)
+logger = logging.getLogger(__name__)
 
 DATASETS = [
     "SHAC"

@@ -13,7 +13,11 @@ data_dir = project_root / "data"
 
 
 # Configure logging
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)-5s %(message)s",
+    datefmt="%Y/%m/%d %H:%M:%S"
+)
 logger = logging.getLogger(__name__)
 
 @dataclass
