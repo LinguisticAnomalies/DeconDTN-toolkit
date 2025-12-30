@@ -19,6 +19,7 @@ DATASETS = [
     "SHAC"
     "HateSpeech"
     "Amazon_Reviews_2018"
+    "CivilComments"
 ]
 
 
@@ -738,5 +739,48 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         self.text_col = 'reviewText'
         self.attribute_col = 'cloth'
         self.label_col = 'label'
+        df = self._load_process(root)
+        return df
+
+class CivilComments(ProvenanceShiftDataset):
+    def __init__(self, root):
+        self.input_shape = 1
+        self.num_classes = 2
+        super().__init__(root)
+
+    def _load_process(self, root):
+        civil = pd.read_csv(os.path.join(root, 'all_data_with_identities.csv'))
+        civil['article_id'] = (civil['article_id']).astype(int)
+       
+        one_hot_cols = [
+            'male', 'female', 'LGBTQ', 'christian',
+            'muslim', 'other_religion', 'black', 'white'
+        ]
+
+        # binarize toxicity and groups
+        for col in one_hot_cols + ['toxicity']:
+            civil[col] = (civil[col] > 0.5).astype(int)
+
+        # identity name (assumes exactly one identity = 1 per row)
+        civil['identity'] = civil[one_hot_cols].idxmax(axis=1)
+
+        # map identity to base id
+        identity_map = {k: i for i, k in enumerate(one_hot_cols)}
+
+        # combined group id: identity * 2 + toxicity
+        civil['group'] = (
+            civil['identity'].map(identity_map) * 2
+            + civil['toxicity']
+        ).astype(int)
+
+        civil = civil[['article_id', 'group', 'comment_text', 'toxicity'] + one_hot_cols]
+        civil = civil.dropna()
+        return civil
+    
+    def _process(self, root):
+        self.text_col = 'comment_text'
+        self.attribute_col = 'black'
+        self.label_col = 'toxicity'
+        self.id_column = 'article_id'
         df = self._load_process(root)
         return df

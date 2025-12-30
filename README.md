@@ -194,6 +194,7 @@ Experimental setting:
 ## Acknowledgement
 This project is built upon
 - [DomainBed](https://github.com/facebookresearch/DomainBed) - A PyTorch suite containing benchmark datasets and algorithms for domain generalization - MIT license
+- [WILDS](https://github.com/p-lambda/wilds) - A benchmark of in-the-wild distribution shifts spanning diverse data modalities and applications - MIT license
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
 
 ## Key Contributors (listed alphabetically)
