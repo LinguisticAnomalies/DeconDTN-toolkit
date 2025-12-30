@@ -497,25 +497,13 @@ class ProvenanceShiftDataset:
         # Get the joint distributions of 
         train_joint_distributions = self._alpha_to_joint_distribution(alpha_train, py, pz)
         test_joint_distributions =  np.array([self._alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
-        # Flat the 2D joint distributions
-        test_joint_distributions = test_joint_distributions.reshape(len(test_joint_distributions), -1)
-        # Use a shared subset to create the test subsets
-        # The minimun size of the suset = n_ij / max([p_ij for p_ij in p for p in joint_distribution ])
-        # Get the nomalized maximum of P(Y, Z)
-        test_joint_distributions = test_joint_distributions.max(axis=0)
-        test_joint_distributions = test_joint_distributions / test_joint_distributions.sum()
-        test_joint_distributions = test_joint_distributions.reshape(train_joint_distributions.shape)
-
-        # Get the weighted joint distribution with the train split
-        weighted_joint_distribution = train_joint_distributions * (train_size + validation_size) + test_joint_distributions * test_size
-        weighted_joint_distribution = weighted_joint_distribution / weighted_joint_distribution.sum()
+        minimal_required_samples_test = np.ceil(test_size * test_joint_distributions)
+        minimal_required_samples_test = np.max(minimal_required_samples_test, axis=0)
+        minimal_required_samples_train = np.ceil((train_size + validation_size) * train_joint_distributions)
+        minimal_required_samples = minimal_required_samples_train + minimal_required_samples_test
+        sample_distribition = self.attribute_label_cnt
         
-        # Get the maximun sample size based on the weighted joint distribution
-        max_sample_size = self._get_maximum_sample_size(weighted_joint_distribution, self.data, self.attribute_col, self.label_col)
-        logger.info(f"Maximun Dataset Size = %d after Sampling Based on the Sampling Configuation" % max_sample_size)
-        
-        # Get the train-val-test sample size
-        shrink_ratio = max_sample_size / (train_size + validation_size + test_size)
+        shrink_ratio = np.min(sample_distribition / minimal_required_samples)
         if shrink_ratio < 1:
             logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
             train_size = int(train_size * shrink_ratio)
