@@ -6,6 +6,7 @@ from DeconT.preprocessing.utils import print_pretty_table
 import random
 import json
 import logging
+import os
 
 logging.basicConfig(
     level=logging.INFO,
@@ -663,12 +664,12 @@ class HateSpeech(ProvenanceShiftDataset):
     def _load_process_hatespeech(self, root):
         # root = "/edata/tanys/hatespeech_decon"
         df_dynGen = load_HateSpeech_dynGen(
-            file=root+"/Dynamically Generated Hate Dataset v0.2.3.csv",
+            file=os.path.join(root, "Dynamically Generated Hate Dataset v0.2.3.csv"),
         )
 
         df_wsf = load_HateSpeech_wsf(
-            file=root+"/hate-speech-dataset/all_files/",
-            annotation_file=root+"/hate-speech-dataset/annotations_metadata.csv",
+            file=os.path.join(root, "hate-speech-dataset", "all_files"),
+            annotation_file=os.path.join(root, "hate-speech-dataset", "annotations_metadata.csv"),
         )
         df_dynGen['domain'] = 0
         df_wsf['domain'] = 1
@@ -702,7 +703,7 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         cols = {'asin', 'reviewText', 'overall'}
 
         rows = []
-        with open(root + "Clothing_Shoes_and_Jewelry.json") as f:
+        with open(os.path.join(root, "Clothing_Shoes_and_Jewelry.json")) as f:
             for line in f:
                 obj = json.loads(line)
                 rows.append({k: obj.get(k) for k in cols})
@@ -714,7 +715,7 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         cols = {'asin', 'category'}
 
         rows = []
-        with open(root + "meta_Clothing_Shoes_and_Jewelry.json") as f:
+        with open(os.path.join(root, "meta_Clothing_Shoes_and_Jewelry.json")) as f:
             for line in f:
                 obj = json.loads(line)
                 rows.append({k: obj.get(k) for k in cols})
