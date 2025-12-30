@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 from typing import Union, List, Tuple
 from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd, load_data
-from DeconT.preprocessing.utils import print_pretty_table
+from DeconT.preprocessing import utils
 import random
 import json
 import logging
@@ -201,31 +201,20 @@ class ProvenanceShiftDataset:
         Returns:
             pd.DataFrame: Subset of the input data following the specified joint distribution
         """
-        sample_matrix = n * joint_distribution
+        sample_matrix = utils.scale_matrix_to_n(joint_distribution, n)
         subset = []
-        cnt = 0
-        last_subset = False
         for index, sample_size in np.ndenumerate(sample_matrix):
             attri, label = index
             sample_size = int(sample_size)
-            if sample_size + cnt >= n:
-                sample_size = n - cnt
-                last_subset = True
-            if sample_size <= 0:
-                continue
             d = data[(data[attribute_col] == attri)
-                     & (data[label_col] == label)]
+                    & (data[label_col] == label)]
             # Not enough sample, return all
             if len(d) < sample_size:
                 d_x_y = d
                 logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (sample_size, len(d)))
             else:
-                if not last_subset and len(d) > sample_size:
-                    sample_size += 1
-                d_x_y = data[(data[attribute_col] == attri) & (
-                    data[label_col] == label)].sample(sample_size, replace=replace)
+                d_x_y, remain_d_x_y = self._split(d, sample_size, id_col)
             subset.append(d_x_y)
-            cnt += sample_size
         subset = pd.concat(subset)
         # Shuffle
         if shuffle:
@@ -411,7 +400,7 @@ class ProvenanceShiftDataset:
                 assert not val_df[id_column].isin(test_df[id_column]).any()
                 logger.info(f"Pass ID Sanity Check")
             if verbose:
-                print_pretty_table(train_df, test_df, val_df,
+                utils.print_pretty_table(train_df, test_df, val_df,
                                 self.label_col, self.attribute_col)
             return train_df, val_df, test_df
         # w/ Sampling
@@ -485,7 +474,7 @@ class ProvenanceShiftDataset:
             assert not val_df[id_column].isin(test_df[id_column]).any()
             logger.info(f"Pass ID Sanity Check")
         if verbose:
-            print_pretty_table(train_df, test_split, val_df,
+            utils.print_pretty_table(train_df, test_split, val_df,
                                self.label_col, self.attribute_col)
         return train_df, val_df, test_dict
 

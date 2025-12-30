@@ -414,3 +414,21 @@ def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, Lis
     
     print(rf"Distribution of Generated Datasets:")
     print(table)
+
+def scale_matrix_to_n(joint_distribution, n):
+    # Scale the matrix
+    scaled_matrix = joint_distribution * n
+    
+    # Get the integer part and the decimal remainders
+    sample_matrix = np.floor(scaled_matrix).astype(int)
+    remainders = scaled_matrix - sample_matrix
+    
+    # Distribute the 'diff' to the elements with the largest remainders
+    diff = int(n - np.sum(sample_matrix))
+    if diff > 0:
+        # Get indices of the largest remainders, flattened
+        inds = np.argpartition(remainders.flatten(), -diff)[-diff:]
+        # Add 1 to those specific indices
+        sample_matrix.flat[inds] += 1
+        
+    return sample_matrix
