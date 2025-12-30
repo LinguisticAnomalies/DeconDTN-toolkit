@@ -88,7 +88,7 @@ class ProvenanceShiftDataset:
         else:
             return NotImplementedError
 
-    def _train_test_split(self, df, p=0.8, id_column=None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+    def _split(self, df, p=0.8, id_column=None) -> Tuple[pd.DataFrame, pd.DataFrame]:
         """
         Split a DataFrame into training and testing sets.
 
@@ -146,12 +146,13 @@ class ProvenanceShiftDataset:
 
         return train_df, test_df
 
-    def _split(self,
+    def _sampling(self,
                data: pd.DataFrame,
                n: int, 
                joint_distribution: Union[List[float], np.array],
                attribute_col: str,
                label_col: str,
+               id_col: str = None,
                replace: bool = False,
                shuffle: bool = True) -> pd.DataFrame:
         """
@@ -372,12 +373,18 @@ class ProvenanceShiftDataset:
                 test_size = int(test_size * shrink_ratio)
             logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
             # Train-test split
-            train_df, remain_df = self._train_test_split(
+            train_df, remain_df = self._split(
                 self.data, train_size, id_column)
-            val_df, remain_df = self._train_test_split(
+            val_df, remain_df = self._split(
                 remain_df, validation_size, id_column)
-            test_df, _ = self._train_test_split(
+            test_df, _ = self._split(
                 remain_df, test_size, id_column)
+            # Sanity check
+            if id_column is not None:
+                assert not train_df[id_column].isin(val_df[id_column]).any()
+                assert not train_df[id_column].isin(test_df[id_column]).any()
+                assert not val_df[id_column].isin(test_df[id_column]).any()
+                logger.info(f"Pass ID Sanity Check")
             if verbose:
                 print_pretty_table(train_df, test_df, val_df,
                                 self.label_col, self.attribute_col)
@@ -424,22 +431,34 @@ class ProvenanceShiftDataset:
             train_size = int(train_size * shrink_ratio)
             validation_size = int(validation_size * shrink_ratio)
             test_size = int(test_size * shrink_ratio)
+            logger.info(f"Maximun Dataset Size = %d after Sampling Based on the Sampling Configuation" % (train_size + validation_size + test_size))
         logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
 
-        # Split
+        # Sampling according to the sample size and the joint distribution
         df = self.data.copy()
-        train_df = self._split_alpha_binary(
-                df, train_size, alpha_train, py, pz, attribute_col, label_col, inplace=False)
+        train_df = self._sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
+                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column)
         df = pd.concat([df, train_df]).drop_duplicates(keep=False)
-        val_df = self._split_alpha_binary(
-            df, validation_size, alpha_train, py, pz, attribute_col, label_col, inplace=False)
-        df = pd.concat([df, train_df]).drop_duplicates(keep=False)
-        test_split = self._split_alpha_binary(
-            df, test_size, alpha_test, py, pz, attribute_col, label_col, inplace=False)
+        if id_column:
+            df = df[~df[id_column].isin(train_df[id_column])]
+        val_df = self._sampling(data=df, n=validation_size, joint_distribution=train_joint_distributions,
+                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column)
+        df = pd.concat([df, val_df]).drop_duplicates(keep=False)
+        if id_column:
+            df = df[~df[id_column].isin(val_df[id_column])]
+        test_split = [self._sampling(data=df, n=test_size, joint_distribution=test_joint_distribution,
+                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column) for test_joint_distribution in test_joint_distributions]
+
         test_dict = {f"alpha=%.2f" % round(
             alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
 
-
+        # Sanity check
+        if id_column is not None:
+            test_df = pd.concat(test_split)
+            assert not train_df[id_column].isin(val_df[id_column]).any()
+            assert not train_df[id_column].isin(test_df[id_column]).any()
+            assert not val_df[id_column].isin(test_df[id_column]).any()
+            logger.info(f"Pass ID Sanity Check")
         if verbose:
             print_pretty_table(train_df, test_split, val_df,
                                self.label_col, self.attribute_col)
