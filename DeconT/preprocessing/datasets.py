@@ -57,6 +57,10 @@ class ProvenanceShiftDataset:
                     data[(data[attribute_col] == attribute) & (data[label_col] == label)])
         return attribute_label_cnt
 
+    @property
+    def attribute_label_cnt(self) -> np.array:
+        return self._get_attribute_label_cnt(self.data, self.attribute_col, self.label_col)
+
     def _alpha_to_joint_distribution(self, 
                                      alpha: Union[float, List[float]], 
                                      prior_y: float, 
@@ -242,8 +246,7 @@ class ProvenanceShiftDataset:
                 distribution matrix constraints.
         """
         maximum_sample_size = len(data)
-        attribute_label_cnt = self._get_attribute_label_cnt(
-            data, attribute_col, label_col)
+        attribute_label_cnt = self.attribute_label_cnt
         attribute_label_cnt = attribute_label_cnt.ravel()
         for distribution_matrix in distribution_matrixes:
             distribution_matrix = distribution_matrix.ravel()
@@ -295,6 +298,14 @@ class ProvenanceShiftDataset:
                 term.append(numerator/(denominator + 1e-8))
             alpha_matrix.append(term)
         return alpha_matrix
+    
+    @property
+    def alpha(self):
+        return self._get_alpha(self.data, self.attribute_col, self.label_col)
+    
+    @property
+    def alpha_binary(self) -> List:
+        return [self.alpha[1][1]]
 
     def _get_alpha_boundary(self, prior_y: float, prior_z: float) -> Tuple[float, float]:
         """
@@ -416,8 +427,7 @@ class ProvenanceShiftDataset:
             logger.info(f"Using the Native P(Y) %.2f" % pz)
         if alpha_train is None:
             # Use the alpha in the dataset
-            alpha_train = self._get_alpha_binary(
-                self.data, attribute_col, label_col)[0]
+            alpha_train = self.alpha_binary
             logger.info("Using the Native Alpha Value %.2f" % alpha_train)
         if alpha_test is None:
             alpha_min, alpha_max = self._get_alpha_boundary(py, pz)
