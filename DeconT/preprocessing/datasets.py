@@ -238,51 +238,6 @@ class ProvenanceShiftDataset:
                 maximum_sample_size = sample_size_alpha
         return maximum_sample_size
 
-    def _split_alpha_binary(self, 
-                            data: pd.DataFrame, 
-                            n: int, 
-                            alphas: Union[List[float], int, float], 
-                            prior_y: float, 
-                            prior_z: float, 
-                            attribute_col: str, 
-                            label_col: str, 
-                            inplace=True, 
-                            replace=False) -> List:
-        """
-        Split data into subsets based on alpha values in binary cases.
-
-        Args:
-            data (pd.DataFrame): Input dataframe to be split
-            n (int): Number of samples to include in each subset
-            alphas (Union[List[float], int, float]): Alpha value(s) representing the ratio 
-                P(Y=1|Z=1)/P(Y=1|Z=0). Can be a single value or list of values.
-            prior_y (float): Marginal distribution P(Y)
-            prior_z (float): Marginal distribution P(Z)
-            attribute_col (str): The name of the column containing attribute values
-            label_col (str): The name of the column containing label values
-            inplace (bool, optional): If True, removes selected samples from original data. 
-                Defaults to True.
-            replace (bool, optional): If True, allows sampling with replacement. 
-                Defaults to False.
-
-        Returns:
-            List: List of data subsets. Returns single subset if only one alpha value provided,
-                  otherwise returns list of subsets corresponding to each alpha value.
-        """
-        subsets = []
-        if isinstance(alphas, float) or isinstance(alphas, int):
-            alphas = [alphas]
-        for alpha in alphas:
-            joint_distribution = self._alpha_to_joint_distribution(
-                alpha, prior_y, prior_z)
-            subset = self._split(data, n, joint_distribution,
-                                 attribute_col, label_col, replace=replace)
-            # Replace
-            if inplace:
-                data = pd.concat([data, subset]).drop_duplicates(keep=False)
-            subsets.append(subset)
-        return subsets[0] if len(subsets) == 1 else subsets
-
     def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
         """
         Calculate the alpha = P(Y=1|Z=1)/P(Y=1|Z=0) in the binary case.
@@ -348,46 +303,6 @@ class ProvenanceShiftDataset:
         else:
             alpha_max = (1 - prior_z) / (prior_y - prior_z)
         return alpha_min, alpha_max
-
-    def _get_maximum_sample_size_alpha(self, 
-                                       alphas: Union[List, int, float], 
-                                       data: pd.DataFrame, 
-                                       attribute_col: str, 
-                                       label_col: str, 
-                                       prior_y: float, 
-                                       prior_z: float) -> int:
-        """
-        Calculate the maximum sample size for given alpha values using joint distribution.
-
-        First compute the maximum sample size required for the given alpha values
-        by converting each alpha to a joint distribution and then determining the
-        maximum sample size needed based on the provided data and columns.
-
-        Args:
-            alphas: A single alpha value or list of alpha values to process
-            data (pd.DataFrame): Input dataframe
-            attribute_col (str): The name of the column containing attribute values
-            label_col (str): The name of the column containing label values
-            prior_y (float): Marginal distribution P(Y)
-            prior_z (float): Marginal distribution P(Z)
-
-        Returns:
-            The maximum sample size calculated for the given alpha values
-
-        Note:
-            If a single alpha value is provided, it will be converted to a list
-            before processing. Each alpha value is converted to a joint distribution
-            using the _alpha_to_joint_distribution method.
-        """
-        distribution_matrixes = []
-        if isinstance(alphas, int) or isinstance(alphas, float):
-            alphas = [alphas]
-        for alpha in alphas:
-            distribution_matrix = self._alpha_to_joint_distribution(
-                alpha, prior_y, prior_z)
-            distribution_matrix = distribution_matrix.ravel()
-            distribution_matrixes.append(distribution_matrix)
-        return self._get_maximum_sample_size(distribution_matrixes, data, attribute_col, label_col)
 
     def alpha_split(self,
                     train_size: Union[int, float] = 0.7,
@@ -524,81 +439,6 @@ class ProvenanceShiftDataset:
         test_dict = {f"alpha=%.2f" % round(
             alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
 
-        # V2: Conduct a priority-based sampling
-        # df = self.data.copy()
-        # print(len(df))
-        # # Meet the need of the test set
-        # if prioritize_test:
-        #     max_test_sample = self._get_maximum_sample_size_alpha(
-        #         alpha_test, df, attribute_col, label_col, py, pz)
-        #     self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
-        #     test_split = self._split_alpha_binary(
-        #         df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
-        #     test_split_concat = pd.concat([subset for subset in test_split])
-        #     df = pd.concat([df, test_split_concat]).drop_duplicates(keep=False)
-        #     print(len(df))
-            
-        #     max_train_sample = self._get_maximum_sample_size_alpha(
-        #         alpha_train, df, attribute_col, label_col, py, pz)  
-        #     self.n_train_sample = max_train_sample if train_size + validation_size > max_train_sample else train_size + validation_size
-        #     train_split = self._split_alpha_binary(
-        #         df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
-        #     train_df, val_df = self._train_test_split(
-        #         train_split, validation_size, id_column)
-        # else:
-        #     max_train_sample = self._get_maximum_sample_size_alpha(
-        #         alpha_train, df, attribute_col, label_col, py, pz)  
-        #     self.n_train_sample = max_train_sample if train_size + validation_size > max_train_sample else train_size + validation_size
-        #     train_split = self._split_alpha_binary(
-        #         df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
-        #     train_df, val_df = self._train_test_split(
-        #         train_split, validation_size, id_column)
-        #     df = pd.concat([df, train_split]).drop_duplicates(keep=False)
-        #     print(len(df))
-        #     max_test_sample = self._get_maximum_sample_size_alpha(
-        #         alpha_test, df, attribute_col, label_col, py, pz)
-        #     print(max_test_sample)
-        #     self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
-        #     test_split = self._split_alpha_binary(
-        #         df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
-        # test_dict = {f"alpha=%.2f" % round(
-        #     alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
-        
-        # max_train_sample = self._get_maximum_sample_size_alpha(
-        #     alpha_train, train_df, attribute_col, label_col, py, pz)  
-        # self.n_train_sample = max_train_sample if train_size > max_train_sample else train_size
-        # max_test_sample = self._get_maximum_sample_size_alpha(
-        #     alpha_test, test_df, attribute_col, label_col, py, pz)
-        # self.n_test_sample = max_test_sample if test_size > max_test_sample else test_size
-
-
-        # V3: Train-test native Sampling
-        # logger.info(f"Subsampling the TrainingSet {len(train_df)} Training Samples")
-        # logger.info(f"Train Alpha: {alpha_train}")
-        # logger.info(
-        #     f"Maximun Train Subsampling Size={max_train_sample} from {len(train_df)} Training Samples")
-        # train_split = self._split_alpha_binary(
-        #     train_df, self.n_train_sample, alpha_train, py, pz, attribute_col, label_col, inplace=False)
-
-        # # validation_size based on the full set
-        # train_df, val_df = self._train_test_split(
-        #     train_split, validation_size, id_column)
-
-        # logger.info(f"Subsampling TestSets from {len(test_df)} Samples")
-        # logger.info(f"Test Alphas: {[round(alpha, 2) for alpha in alpha_test]}")
-        # logger.info(
-        #     f"Maximun Test Subsampling Size={max_test_sample} from {len(test_df)} Testing Samples")
-        # test_split = self._split_alpha_binary(
-        #     test_df, self.n_test_sample, alpha_test, py, pz, attribute_col, label_col, inplace=False)
-
-        # train_df.reset_index(inplace=True)
-        # val_df.reset_index(inplace=True)
-        # test_dict = {f"alpha=%.2f" % round(
-        #     alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
-        # logger.info("Dataset Characteristics: ")
-        # logger.info(f"# Train: {len(train_df)}")
-        # logger.info(f"# Val: {len(val_df)}")
-        # logger.info(f"# Test: {self.n_test_sample}")
 
         if verbose:
             print_pretty_table(train_df, test_split, val_df,
