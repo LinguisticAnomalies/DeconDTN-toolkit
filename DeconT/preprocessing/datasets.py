@@ -125,24 +125,49 @@ class ProvenanceShiftDataset:
             id_counts = df[id_column].value_counts().reset_index()
             id_counts.columns = [id_column, 'count']
 
-            # Shuffle the IDs
-            shuffled_ids = id_counts.sample(frac=1)
+            max_trials = 10
+            trials = 0
+            # Try max_trials times to get a subset with an exact len = sample_size 
+            while trials < max_trials:
+                # Shuffle the IDs
+                shuffled_ids = id_counts.sample(frac=1)
 
-            # Assign IDs to train until p proportion of total samples is reached
-            train_ids = []
-            cumulative = 0
+                # Assign IDs to train until total samples is reached
+                train_ids = []
+                cumulative = 0
 
-            for _, row in shuffled_ids.iterrows():
-                if cumulative + row['count'] <= sample_size:
-                    train_ids.append(row[id_column])
-                    cumulative += row['count']
+                last_id = None
+                for _, row in shuffled_ids.iterrows():
+                    if cumulative + row['count'] <= sample_size:
+                        train_ids.append(row[id_column])
+                        cumulative += row['count']
+                    else:
+                        # Try discarding the least samples
+                        remain_ids = shuffled_ids[~shuffled_ids[id_column].isin(train_ids)].copy()
+                        # Get the difference between id count and sample_size - cumulative
+                        remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - (sample_size - cumulative)
+                        # Get the one closest to 0
+                        remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(by='diff_to_the_last', ascending=True)
+
+                        last_id = remain_ids.iloc[0, remain_ids.columns.get_loc(id_column)]
+                        diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc("diff_to_the_last")]
+                        train_ids.append(last_id)
+                        break
+                if diff_to_the_last != 0:
+                    trials += 1
                 else:
-                    train_ids.append(row[id_column]) # edge case
                     break
 
             # Split and prune the DataFrame
-            train_df = df[df[id_column].isin(train_ids)].iloc[:sample_size, :].copy()
+            train_df = df[df[id_column].isin(train_ids)].copy()
+            excessive_samples = train_df[train_df[id_column]==last_id].iloc[sample_size - cumulative:, :]
+            if len(excessive_samples) > 0:
+                logger.info(f"Discarding %d Samples in ID-Awared Splitting" % (len(excessive_samples)))
+            train_df = pd.concat([train_df, excessive_samples]).drop_duplicates(keep=False)
             test_df = df[~df[id_column].isin(train_ids)].copy()
+
+            # Sanity Check
+            assert not train_df[id_column].isin(test_df[id_column]).any()
 
         return train_df, test_df
 
