@@ -30,305 +30,44 @@ class ProvenanceShiftDataset:
         self.alpha_empirical_max = 10
         self.alpha_empirical_min = 0.1
         self.data = self._process(root)
-
-    def _get_attribute_label_cnt(self, 
-                                 data: pd.DataFrame, 
-                                 attribute_col: str, 
-                                 label_col: str) -> np.array:
-        """
-        Calculate the count of each attribute-label combination in the dataset.
-
-        Return a 2D array where each cell [i, j] represents the count of 
-        samples where the attribute value equals i and the label value equals j.
-
-        Args:
-            data (pd.DataFrame): The input DataFrame to split
-            attribute_col (str): The name of the column containing attribute values
-            label_col (str): The name of the column containing label values
-
-        Returns:
-            np.array: A 2D array of shape (n_attribute, n_label) where each element 
-                represents the count of samples for a specific attribute-label combination
-        """
-        attribute_label_cnt = np.zeros((self.n_attribute, self.n_label))
-        for attribute in sorted(data[attribute_col].unique()):
-            for label in sorted(data[label_col].unique()):
-                attribute_label_cnt[attribute][label] = len(
-                    data[(data[attribute_col] == attribute) & (data[label_col] == label)])
-        return attribute_label_cnt
+        assert self.label_col
+        assert self.attribute_col
 
     @property
+    def py(self) -> float:
+        return self.data[self.label_col].mean()
+    
+    @property
+    def pz(self) -> float:
+        return self.data[self.attribute_col].mean()
+    
+    @property
+    def n_attribute(self) -> int:
+        return len(self.data[self.attribute_col].unique())
+    
+    @property
+    def n_label(self) -> int:
+        return len(self.data[self.label_col].unique())
+    
+    @property
     def attribute_label_cnt(self) -> np.array:
-        return self._get_attribute_label_cnt(self.data, self.attribute_col, self.label_col)
-
-    def _alpha_to_joint_distribution(self, 
-                                     alpha: Union[float, List[float]], 
-                                     prior_y: float, 
-                                     prior_z: float) -> np.array:
-        """
-        Convert alpha value to joint distribution matrix.
-
-        The alpha parameter is defined as alpha = P(Y=1|Z=0) / p(Y=1|Z=1).
-        Given the marginal distributions prior_y = P(Y) and prior_z = P(z),
-        Compute the 2x2 joint distribution matrix P(Y,Z).
-
-        Args:
-            alpha (float or List[float]) The ratio of conditional probabilities P(Y=1|Z=0) / P(Y=1|Z=1)
-            prior_y (float): Marginal distribution P(Y)
-            prior_z (float): Marginal probability P(Z)
-
-        Returns: joint_distribution_matrix (numpy.ndarray):
-            2x2 joint distribution matrix where rows represent Z values (0,1)
-            and columns represent Y values (0,1)
-        """
-        if isinstance(alpha, float):
-            p_z0_y1 = prior_y * (1-prior_z) / (1 - (1-alpha)*prior_z)
-            p_z1_y1 = prior_y * prior_z * alpha / (1 - (1-alpha)*prior_z)
-            p_z1_y0 = prior_z - p_z1_y1
-            p_z0_y0 = 1 - p_z0_y1 - p_z1_y1 - p_z1_y0
-            joint_distribution_matrix = np.array(
-                [[p_z0_y0, p_z0_y1], [p_z1_y0, p_z1_y1]])
-            return joint_distribution_matrix
-        else:
-            return NotImplementedError
-
-    def _split(self, df, p=0.8, id_column=None) -> Tuple[pd.DataFrame, pd.DataFrame]:
-        """
-        Split a DataFrame into training and testing sets.
-
-        If id_column is None, splits the DataFrame randomly. If id_column is provided,
-        ensures that all rows with the same ID are in the same set (either all in train
-        or all in test) to avoid data leakage.
-
-        Args:
-            df (pandas.DataFrame): The input DataFrame to split
-            p (float or int): Proportion of samples to include in training set.
-                             If p <= 1, it's treated as a proportion. If p > 1, 
-                             it's treated as an absolute number of samples.
-            id_column (str, optional): Column name to use for grouping samples.
-                                      If provided, all rows with the same ID will
-                                      be assigned to the same set.
-
-        Returns:
-            tuple: A tuple containing (train_df, test_df) - the training and testing DataFrames
-
-        Example:
-            >>> train_df, test_df = self._train_test_split(df, p=0.8)
-            >>> train_df, test_df = self._train_test_split(df, p=0.8, id_column='patient_id')
-        """
-        assert p >= 0
-        sample_size = int(p * len(df)) if float(p) <= 1 else int(p)
-        if id_column is None:
-            df = df.sample(frac=1).reset_index(drop=True)
-            df["set"] = "test"
-            df.iloc[:sample_size, df.columns.get_loc("set")] = "train"
-            train_df = df[df["set"] == "train"]
-            test_df = df[df["set"] == "test"]
-        else:
-            # Group by ID and get sample size per ID
-            id_counts = df[id_column].value_counts().reset_index()
-            id_counts.columns = [id_column, 'count']
-
-            max_trials = 10
-            trials = 0
-            # Try max_trials times to get a subset with an exact len = sample_size 
-            while trials < max_trials:
-                # Shuffle the IDs
-                shuffled_ids = id_counts.sample(frac=1)
-
-                # Assign IDs to train until total samples is reached
-                train_ids = []
-                cumulative = 0
-
-                last_id = None
-                for _, row in shuffled_ids.iterrows():
-                    if cumulative + row['count'] <= sample_size:
-                        train_ids.append(row[id_column])
-                        cumulative += row['count']
-                    else:
-                        # Try discarding the least samples
-                        remain_ids = shuffled_ids[~shuffled_ids[id_column].isin(train_ids)].copy()
-                        # Get the difference between id count and sample_size - cumulative
-                        remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - (sample_size - cumulative)
-                        # Get the one closest to 0
-                        remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(by='diff_to_the_last', ascending=True)
-
-                        last_id = remain_ids.iloc[0, remain_ids.columns.get_loc(id_column)]
-                        diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc("diff_to_the_last")]
-                        train_ids.append(last_id)
-                        break
-                if diff_to_the_last != 0:
-                    trials += 1
-                else:
-                    break
-
-            # Split and prune the DataFrame
-            train_df = df[df[id_column].isin(train_ids)].copy()
-            excessive_samples = train_df[train_df[id_column]==last_id].iloc[sample_size - cumulative:, :]
-            if len(excessive_samples) > 0:
-                logger.info(f"Discarding %d Samples in ID-Awared Splitting" % (len(excessive_samples)))
-            train_df = pd.concat([train_df, excessive_samples]).drop_duplicates(keep=False)
-            test_df = df[~df[id_column].isin(train_ids)].copy()
-
-            # Sanity Check
-            assert not train_df[id_column].isin(test_df[id_column]).any()
-
-        return train_df, test_df
-
-    def _sampling(self,
-               data: pd.DataFrame,
-               n: int, 
-               joint_distribution: Union[List[float], np.array],
-               attribute_col: str,
-               label_col: str,
-               id_col: str = None,
-               replace: bool = False,
-               shuffle: bool = True) -> pd.DataFrame:
-        """
-        Split data according to joint distribution of attributes and labels.
-
-        Sample the input DataFrame based on a specified joint distribution of attributes and labels. 
-        It ensures that the total number of samples matches the requested count 'n' while respecting the proportions
-        defined in the joint distribution.
-
-        Args:
-            data (pd.DataFrame): The input DataFrame to split
-            n (int): Total number of samples to return
-            joint_distribution (Union[List[float], np.array]): Joint distribution of
-                attributes and labels, where each element represents the proportion
-                for a specific (attribute, label) combination
-            attribute_col (str): The name of the column containing attribute values
-            label_col (str): The name of the column containing label values
-            replace (bool, optional): Whether to sample with replacement. Defaults to False
-            shuffle (bool, optional): Whether to shuffle the resulting subset. Defaults to True
-
-        Returns:
-            pd.DataFrame: Subset of the input data following the specified joint distribution
-        """
-        sample_matrix = utils.scale_matrix_to_n(joint_distribution, n)
-        subset = []
-        for index, sample_size in np.ndenumerate(sample_matrix):
-            attri, label = index
-            sample_size = int(sample_size)
-            d = data[(data[attribute_col] == attri)
-                    & (data[label_col] == label)]
-            # Not enough sample, return all
-            if len(d) < sample_size:
-                d_x_y = d
-                logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (sample_size, len(d)))
-            else:
-                d_x_y, remain_d_x_y = self._split(d, sample_size, id_col)
-            subset.append(d_x_y)
-        subset = pd.concat(subset)
-        # Shuffle
-        if shuffle:
-            subset = subset.sample(frac=1).reset_index(drop=True)
-        return subset
-
-    def _get_maximum_sample_size(self, 
-                                 distribution_matrixes: List, 
-                                 data: pd.DataFrame, 
-                                 attribute_col: str, 
-                                 label_col: str) -> int:
-        """
-        Calculate the maximum sample size based on joint distributions of attribute-label.
-
-        Args:
-            distribution_matrixes (List): A list of joint distribution matrices that define
-                the expected proportions for each attribute-label combination.
-            data (pd.DataFrame): The input dataset containing the samples.
-            attribute_col (str): The name of the column containing attribute values
-            label_col (str): The name of the column containing label values
-
-        Returns:
-            int: The maximum sample size that satisfies all distribution constraints.
-                This represents the minimum number of samples possible across all
-                distribution matrix constraints.
-        """
-        maximum_sample_size = len(data)
-        attribute_label_cnt = self.attribute_label_cnt
-        attribute_label_cnt = attribute_label_cnt.ravel()
-        for distribution_matrix in distribution_matrixes:
-            distribution_matrix = distribution_matrix.ravel()
-            sample_size_alpha = np.min([int(attribute_label_cnt[i] / max(
-                distribution_matrix[i], 1e-5)) for i in range(len(distribution_matrix))])
-            if sample_size_alpha < maximum_sample_size:
-                maximum_sample_size = sample_size_alpha
-        return maximum_sample_size
-
-    def _get_alpha_binary(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
-        """
-        Calculate the alpha = P(Y=1|Z=1)/P(Y=1|Z=0) in the binary case.
-
-        Args:
-            data (pd.DataFrame): The input dataset containing the attribute and label columns
-            attribute_col (str): The name of the column containing the binary attribute values
-            label_col (str): The name of the column containing the binary label values
-
-        Returns:
-            float: A single float value representing the ratio 
-                  P(Y=1|Z=1)/P(Y=1|Z=0) where Y is the label and Z is the attribute
-        """
-        return [self._get_alpha(data, attribute_col, label_col)[1][1]]
-
-    def _get_alpha(self, data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
-        """
-        Calculate the alpha matrix for a given dataset based on attribute and label columns.
-
-        Args:
-            data (pd.DataFrame): Input dataframe
-            attribute_col (str): The name of the column containing attribute values
-            label_col (str): The name of the column containing label values
-
-        Returns:
-            list: A matrix (list of lists) where each element [i][j] represents the ratio
-                  of probability of label j given attribute i versus probability of label j
-                  given all other attributes
-        """
-        n_attribute = len(data[attribute_col].unique())
-        n_label = len(data[label_col].unique())
-        alpha_matrix = []
-        for i in range(n_attribute):
-            term = []
-            for j in range(n_label):
-                numerator = data[data[attribute_col] == i][label_col].apply(
-                    lambda x: 1 if x == j else 0).mean()
-                denominator = data[data[attribute_col] != i][label_col].apply(
-                    lambda x: 1 if x == j else 0).mean()
-                term.append(numerator/(denominator + 1e-8))
-            alpha_matrix.append(term)
-        return alpha_matrix
+        return utils.get_attribute_label_cnt(self.data, self.attribute_col, self.label_col, self.n_attribute, self.n_label)
     
     @property
     def alpha(self):
-        return self._get_alpha(self.data, self.attribute_col, self.label_col)
+        return utils.get_alpha(self.data, self.attribute_col, self.label_col) # alpha[i][j]=P(Y=i|Z=j)/P(Y=i|Z!=j)
     
     @property
     def alpha_binary(self) -> List:
-        return [self.alpha[1][1]]
-
-    def _get_alpha_boundary(self, prior_y: float, prior_z: float) -> Tuple[float, float]:
-        """
-        Caculate the alpha boundary given the marginal distribution P(Y) and P(Z)
-
-        Args:
-            prior_y (float): Marginal distribution P(Y)
-            prior_z (float): Marginal distribution P(Z)
-
-        Returns:
-            alpha_min (float): The minimum allowable alpha value, constrained by
-                  empirical minimum and a calculated lower bound
-            alpha_max (float): The maximum allowable alpha value, determined by
-                  empirical maximum when prior_z >= prior_y, otherwise calculated
-                  from the relationship between prior_y and prior_z
-        """
-        alpha_min = max(self.alpha_empirical_min,
-                        (prior_y + prior_z - 1) / (prior_z + 1e-8))
-        if prior_z >= prior_y:
-            alpha_max = self.alpha_empirical_max
-        else:
-            alpha_max = (1 - prior_z) / (prior_y - prior_z)
-        return alpha_min, alpha_max
+        return self.alpha[1][1] # P(Y=1|Z=1)/P(Y=1|Z!=1) -> P(Y=1|Z=1)/P(Y=1|Z=0) in binary cases
+    
+    @property
+    def alpha_lower_bound(self):
+        return utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[0]
+    
+    @property
+    def alpha_upper_bound(self):
+        return utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[1]
 
     def alpha_split(self,
                     train_size: Union[int, float] = 0.7,
@@ -373,38 +112,39 @@ class ProvenanceShiftDataset:
             If none of the sampling args (n_test_env, alpha_train, alpha_test, prior_y, 
             prior_z) provided, return without sampling the dataframe. 
         """
+        # set random seeds
         random.seed(random_state)
         np.random.seed(random_state)
         id_column = getattr(self, "id_column", None)
         attribute_col = self.attribute_col
         label_col = self.label_col
+
+        # convert proportion to int values
         train_size = int(
                 len(self.data) * train_size) if float(train_size) < 1 else train_size
         validation_size = int(
             len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
         test_size = int(
                 len(self.data) * test_size) if float(test_size) < 1 else test_size
-        self.n_attribute = len(self.data[attribute_col].unique())
-        self.n_label = len(self.data[label_col].unique())
 
-
-        # w/o Sampling
+        # w/o Sampling Params (n_test_env, alpha_train, alpha_test, prior_y, prior_z)
         if not n_test_env and not alpha_train and not alpha_test and not py and not pz:
             shrink_ratio = len(self.data) / (train_size + validation_size + test_size)
             if shrink_ratio < 1:
+                # proportionally shrink the sample size
                 logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
                 train_size = int(train_size * shrink_ratio)
                 validation_size = int(validation_size * shrink_ratio)
                 test_size = int(test_size * shrink_ratio)
             logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
             # Train-test split
-            train_df, remain_df = self._split(
+            train_df, remain_df = utils.split(
                 self.data, train_size, id_column)
-            val_df, remain_df = self._split(
+            val_df, remain_df = utils.split(
                 remain_df, validation_size, id_column)
-            test_df, _ = self._split(
+            test_df, _ = utils.split(
                 remain_df, test_size, id_column)
-            # Sanity check
+            # ID Sanity check
             if id_column is not None:
                 assert not train_df[id_column].isin(val_df[id_column]).any()
                 assert not train_df[id_column].isin(test_df[id_column]).any()
@@ -414,43 +154,44 @@ class ProvenanceShiftDataset:
                 utils.print_pretty_table(train_df, test_df, val_df,
                                 self.label_col, self.attribute_col)
             return train_df, val_df, test_df
-        # w/ Sampling
+        
+        # w/ Sampling Params (n_test_env, alpha_train, alpha_test, prior_y, prior_z)
         # Default sampling value initialization
         if n_test_env is None:
             n_test_env = 10
             logger.info(f"Default number of test distributions: %d" % n_test_env)
         if py is None:
-            py = self.data[label_col].mean()
-            logger.info(f"Using the Native P(Y) %.2f" % py)
+            py = self.py
+            logger.info(f"Sampling with the Native P(Y) %.2f" % py)
+        
         if pz is None:
-            pz = self.data[attribute_col].mean()
-            logger.info(f"Using the Native P(Y) %.2f" % pz)
+            pz =self.pz
+            logger.info(f"Sampling with the Native P(Z) %.2f" % pz)
+        
         if alpha_train is None:
             # Use the alpha in the dataset
             alpha_train = self.alpha_binary
-            logger.info("Using the Native Alpha Value %.2f" % alpha_train)
+            logger.info("Sampling with the Native Alpha Value %.2f" % alpha_train)
+
         if alpha_test is None:
-            alpha_min, alpha_max = self._get_alpha_boundary(py, pz)
-            alpha_test_log = np.linspace(np.log10(alpha_min), np.log10(
-                alpha_max), num=n_test_env, endpoint=True)
+            alpha_test_log = np.linspace(np.log10(self.alpha_lower_bound), np.log10(
+                self.alpha_upper_bound), num=n_test_env, endpoint=True)
             alpha_test = np.array([10**x for x in alpha_test_log])
         
-        self.py = py
-        self.pz = pz
-        self.alpha_train = alpha_train
-        self.alpha_test = alpha_test
-        
-        # Get the joint distributions of 
-        train_joint_distributions = self._alpha_to_joint_distribution(alpha_train, py, pz)
-        test_joint_distributions =  np.array([self._alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
-        minimal_required_samples_test = np.ceil(test_size * test_joint_distributions)
-        minimal_required_samples_test = np.max(minimal_required_samples_test, axis=0)
-        minimal_required_samples_train = np.ceil((train_size + validation_size) * train_joint_distributions)
+        # Get the joint distributions of alpha values
+        train_joint_distributions = utils.alpha_to_joint_distribution(alpha_train, py, pz)
+        test_joint_distributions =  np.array([utils.alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
+
+        # calculate the mimimal sample size for each P[i][j]
+        minimal_required_samples_test = np.ceil(test_size * test_joint_distributions) # [n_test_env, n_attribute, n_label]
+        minimal_required_samples_test = np.max(minimal_required_samples_test, axis=0) # [n_attribute, n_label]
+        minimal_required_samples_train = np.ceil((train_size + validation_size) * train_joint_distributions) # [n_attribute, n_label]
         minimal_required_samples = minimal_required_samples_train + minimal_required_samples_test
-        sample_distribition = self.attribute_label_cnt
         
-        shrink_ratio = np.min(sample_distribition / minimal_required_samples)
+        # bound at the minimal shrink ratio
+        shrink_ratio = np.min(self.attribute_label_cnt / minimal_required_samples)
         if shrink_ratio < 1:
+            # proportionally shrink the sample size
             logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
             train_size = int(train_size * shrink_ratio)
             validation_size = int(validation_size * shrink_ratio)
@@ -460,21 +201,15 @@ class ProvenanceShiftDataset:
 
         # Sampling according to the sample size and the joint distribution
         df = self.data.copy()
-        train_df = self._sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
+        train_df, remain_df = utils.sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
                                  attribute_col=attribute_col, label_col=label_col, id_col=id_column)
-        df = pd.concat([df, train_df]).drop_duplicates(keep=False)
-        if id_column:
-            df = df[~df[id_column].isin(train_df[id_column])]
-        val_df = self._sampling(data=df, n=validation_size, joint_distribution=train_joint_distributions,
+        val_df, remain_df = utils.sampling(data=remain_df, n=validation_size, joint_distribution=train_joint_distributions,
                                  attribute_col=attribute_col, label_col=label_col, id_col=id_column)
-        df = pd.concat([df, val_df]).drop_duplicates(keep=False)
-        if id_column:
-            df = df[~df[id_column].isin(val_df[id_column])]
-        test_split = [self._sampling(data=df, n=test_size, joint_distribution=test_joint_distribution,
-                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column) for test_joint_distribution in test_joint_distributions]
-
+        # sample on the same remain_df
+        test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
+                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column)[0] for test_joint_distribution in test_joint_distributions]
         test_dict = {f"alpha=%.2f" % round(
-            alpha, 2): df for alpha, df in zip(self.alpha_test, test_split)}
+            alpha, 2): df for alpha, df in zip(alpha_test, test_split)}
 
         # Sanity check
         if id_column is not None:
@@ -489,7 +224,7 @@ class ProvenanceShiftDataset:
         return train_df, val_df, test_dict
 
     def _process(self):
-        '''Define train_df, test_df, text_col, attribute_col, label_col, and id_col'''
+        '''Define df, text_col, attribute_col, label_col, and id_col (optional)'''
         return NotImplementedError
 
 
