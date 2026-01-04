@@ -6,7 +6,6 @@ import numpy as np
 from pathlib import Path
 from prettytable import PrettyTable
 from dataclasses import dataclass
-import pulp
 
 current_file = Path(__file__).resolve()
 project_root = current_file.parent.parent.parent
