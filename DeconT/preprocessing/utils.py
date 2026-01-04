@@ -497,7 +497,10 @@ def get_alpha_boundary(prior_y: float,
     """
     alpha_min = max(alpha_empirical_min,
                     (prior_y + prior_z - 1) / (prior_z + 1e-8))
-    alpha_max = alpha_empirical_max if prior_z >= prior_y else (1 - prior_z) / (prior_y - prior_z)
+    if prior_z >= prior_y:
+        alpha_max = alpha_empirical_max # Boundless
+    else:
+     alpha_max = min(alpha_empirical_max, (1 - prior_z) / (prior_y - prior_z))
 
     return alpha_min, alpha_max
 
