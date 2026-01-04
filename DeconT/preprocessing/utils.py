@@ -654,11 +654,12 @@ def split(df: pd.DataFrame, p: Union[int, float]=0.8, id_column: str=None) -> Tu
         excessive_samples = train_df[train_df[id_column]==last_id].iloc[sample_size - cumulative:, :]
         if len(excessive_samples) > 0:
             logger.info(f"Discarding %d Samples in ID-Awared Splitting" % (len(excessive_samples)))
-        train_df = pd.concat([train_df, excessive_samples]).drop_duplicates(keep=False)
+            train_df = pd.concat([train_df, excessive_samples]).drop_duplicates(keep=False)
         test_df = df[~df[id_column].isin(train_ids)].copy()
 
         # Sanity Check
         assert not train_df[id_column].isin(test_df[id_column]).any()
+        assert len(train_df) == sample_size
 
     return train_df, test_df
 
