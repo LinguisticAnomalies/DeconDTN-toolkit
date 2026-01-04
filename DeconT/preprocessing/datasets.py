@@ -190,6 +190,13 @@ class ProvenanceShiftDataset:
         
         # bound at the minimal shrink ratio
         shrink_ratio = np.min(self.attribute_label_cnt / minimal_required_samples)
+        
+        # Consider IDs in sample size calculation
+        # A NP-hard problem
+        if id_column:
+            pivot_df, count_columns = utils.create_id_grouped_count_matrix(self.data, id_column, attribute_col, label_col)
+            shrink_ratio = utils.find_maximum_shrinkage_ratio(pivot_df, id_column, count_columns, minimal_required_samples_train, minimal_required_samples_test, upBound=shrink_ratio, precision=1/len(self.data))
+        
         if shrink_ratio < 1:
             # proportionally shrink the sample size
             logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)

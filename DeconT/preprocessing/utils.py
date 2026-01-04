@@ -6,6 +6,7 @@ import numpy as np
 from pathlib import Path
 from prettytable import PrettyTable
 from dataclasses import dataclass
+import pulp
 
 current_file = Path(__file__).resolve()
 project_root = current_file.parent.parent.parent
@@ -717,3 +718,132 @@ def sampling(data: pd.DataFrame,
     if id_col:
         remain_df = remain_df[~remain_df[id_col].isin(subset[id_col])]
     return subset, remain_df
+
+
+def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str, label_col: str) -> Tuple[pd.DataFrame, List]:
+    """
+    Creates a count of (attribute, label) pairs per ID and pivots them 
+    into columns based on their permutations.
+
+    Args:
+        df (pd.DataFrame): The input DataFrame to split
+        n (int): Total number of samples to return
+        id_col (str): The name of the column containing id values
+        attribute_col (str): The name of the column containing attribute values
+        label_col (str): The name of the column containing label values
+    
+    Returns:
+        Tuple(pd.Dataframe, List[str]): A pivot dataframe with count of (attribute, label) pairs per ID and the count column names (attribute_label)
+    """
+    
+    attr_list = df[attr_col].unique()
+    label_list = df[label_col].unique()
+    
+    # Create a grouped count
+    # This gives: ID | Attr | Label | Count
+    counts = df.groupby([id_col, attr_col, label_col]).size().reset_index(name='count')
+    
+    # Pivot the data
+    pivot_df = counts.pivot(index=id_col, columns=[attr_col, label_col], values='count')
+    
+    # Flatten the MultiIndex columns (e.g., ('a', 'b') -> 'a_b')
+    pivot_df.columns = [f"{attr}_{label}" for attr, label in pivot_df.columns]
+    
+    # Fill NaNs with 0 (a missing pair means a count of 0)
+    pivot_df = pivot_df.fillna(0).reset_index()
+    
+    # Reindex to ensure ALL permutations exist, even if count is 0
+    all_perms = [f"{a}_{l}" for a in attr_list for l in label_list]
+    for col in all_perms:
+        if col not in pivot_df.columns:
+            pivot_df[col] = 0
+            
+    return pivot_df[ [id_col] + all_perms ], all_perms
+
+
+def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col:str, count_cols: List[str], target1: List[int], target2: List[int]) -> bool:
+    '''
+    Check whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
+
+    Args:
+        ratio (float): the scale ratio of the sample size
+        df (pd.DataFrame): The input DataFrame to split
+        id_col (str): The name of the column containing id values
+        count_cols (str): The name of the column containing count values
+        target1 (List[int]): Target sizes for the first subset
+        target2 (List[int]): Target sizes for the second subset
+    Returns
+        bool: Whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
+    '''
+    
+    assert len(df[id_col].unique()) == len(df)
+
+    target1 = ratio * target1
+    target2 = ratio * target2
+    
+    # Compute cumulative sums for all value columns
+    cum_sums = df[count_cols].cumsum()
+
+    # Find the transition point for target 1
+    # Check where ALL columns in a row have reached or exceeded their target1 values
+    target1_reached_mask = (cum_sums >= target1).all(axis=1)
+    
+    if not target1_reached_mask.any():
+        return False # Target 1 was never fully met
+    
+    # Get the index of the first row that satisfies Target 1
+    idx_target1_end = target1_reached_mask.idxmax()
+    
+    # Get the cumulative totals at the exact moment Target 1 was completed
+    totals_at_s1 = cum_sums.loc[idx_target1_end]
+    
+    # Calculate Target 2 values by subtracting Target 1's closing totals
+    # from the remaining rows in the cumulative sum
+    cum_sums_target2 = cum_sums.loc[idx_target1_end:] - totals_at_s1
+    
+    # Find the transition point for Target 2
+    target2_reached_mask = (cum_sums_target2 >= target2).all(axis=1)
+    
+    return target2_reached_mask.any()
+    
+def find_maximum_shrinkage_ratio(df: pd.DataFrame, 
+                                id_col: str, 
+                                value_cols: List[str], 
+                                target_list1: List[int], 
+                                target_list2: List[int], 
+                                precision=0.01, 
+                                upBound=1
+                                ) -> float:
+    '''
+    Binary search for the maximum ratio at which a dataframe can be split into two subsets that are independent on the ID column, 
+    where each subset meets the specified target sizes. 
+    Args:
+        ratio (float): the scale ratio of the sample size
+        df (pd.DataFrame): The input DataFrame to split
+        id_col (str): The name of the column containing id values
+        count_cols (str): The name of the column containing count values
+        target_list1 (List[int]): Target sizes for the first subset
+        target_list2 (List[int]): Target sizes for the second subset                     
+        precision (float, optional): The precision threshold for the binary search (default: 0.01)
+        upBound (float, optional): The upper bound for the binary search (default: 1)
+    Returns:
+        float: The maximum feasible shrinkage ratio that allows for a valid ID-independent split
+    '''
+    
+    target_list1 = np.array(target_list1, dtype=int).ravel()
+    target_list2 = np.array(target_list2, dtype=int).ravel()
+    
+    low = 0
+    high = upBound
+    best_ratio = upBound
+    
+    # Binary search for the maximum ratio
+    while (high - low) > precision:
+        mid = (low + high) / 2
+        if is_id_split_feasible(mid, df, id_col, value_cols, target_list1, target_list2):
+            best_ratio = mid
+            low = mid
+        else:
+            high = mid
+            
+    return best_ratio
