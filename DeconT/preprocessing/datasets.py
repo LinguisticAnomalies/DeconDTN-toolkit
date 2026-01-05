@@ -25,46 +25,57 @@ DATASETS = [
 
 class ProvenanceShiftDataset:
     def __init__(self,
-                 root):
+                 text_col: str,
+                 attribute_col: str,
+                 label_col: str,
+                 id_col: str = None,
+                 **kwargs):
         super().__init__()
-        self.alpha_empirical_max = 10
-        self.alpha_empirical_min = 0.1
-        self.data = self._process(root)
+        self.text_col = text_col
+        self.attribute_col = attribute_col
+        self.label_col = label_col
+        self.id_col = id_col
+        self.alpha_empirical_max = kwargs.get("alpha_empirical_max", 10)
+        self.alpha_empirical_min = kwargs.get("alpha_empirical_min", 0.1)
+        self.kwargs = kwargs
+        self.data = self._process(**kwargs)
         assert self.label_col
         assert self.attribute_col
 
     @property
     def py(self) -> float:
         return self.data[self.label_col].mean()
-    
+
     @property
     def pz(self) -> float:
         return self.data[self.attribute_col].mean()
-    
+
     @property
     def n_attribute(self) -> int:
         return len(self.data[self.attribute_col].unique())
-    
+
     @property
     def n_label(self) -> int:
         return len(self.data[self.label_col].unique())
-    
+
     @property
     def attribute_label_cnt(self) -> np.array:
         return utils.get_attribute_label_cnt(self.data, self.attribute_col, self.label_col, self.n_attribute, self.n_label)
-    
+
     @property
     def alpha(self):
-        return utils.get_alpha(self.data, self.attribute_col, self.label_col) # alpha[i][j]=P(Y=i|Z=j)/P(Y=i|Z!=j)
-    
+        # alpha[i][j]=P(Y=i|Z=j)/P(Y=i|Z!=j)
+        return utils.get_alpha(self.data, self.attribute_col, self.label_col)
+
     @property
     def alpha_binary(self) -> List:
-        return self.alpha[1][1] # P(Y=1|Z=1)/P(Y=1|Z!=1) -> P(Y=1|Z=1)/P(Y=1|Z=0) in binary cases
-    
+        # P(Y=1|Z=1)/P(Y=1|Z!=1) -> P(Y=1|Z=1)/P(Y=1|Z=0) in binary cases
+        return self.alpha[1][1]
+
     @property
     def alpha_lower_bound(self):
         return utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[0]
-    
+
     @property
     def alpha_upper_bound(self):
         return utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[1]
@@ -107,7 +118,7 @@ class ProvenanceShiftDataset:
                 - train_df: Training dataframe
                 - val_df: Validation dataframe
                 - test_dict: Dictionary mapping alpha values to test dataframes
-        
+
         Note:
             If none of the sampling args (n_test_env, alpha_train, alpha_test, prior_y, 
             prior_z) provided, return without sampling the dataframe. 
@@ -115,119 +126,139 @@ class ProvenanceShiftDataset:
         # set random seeds
         random.seed(random_state)
         np.random.seed(random_state)
-        id_column = getattr(self, "id_column", None)
+        id_col = getattr(self, "id_col", None)
         attribute_col = self.attribute_col
         label_col = self.label_col
 
         # convert proportion to int values
         train_size = int(
-                len(self.data) * train_size) if float(train_size) < 1 else train_size
+            len(self.data) * train_size) if float(train_size) < 1 else train_size
         validation_size = int(
             len(self.data) * validation_size) if float(validation_size) < 1 else validation_size
         test_size = int(
-                len(self.data) * test_size) if float(test_size) < 1 else test_size
+            len(self.data) * test_size) if float(test_size) < 1 else test_size
 
         # w/o Sampling Params (n_test_env, alpha_train, alpha_test, prior_y, prior_z)
         if not n_test_env and not alpha_train and not alpha_test and not py and not pz:
-            shrink_ratio = len(self.data) / (train_size + validation_size + test_size)
+            shrink_ratio = len(self.data) / (train_size +
+                                             validation_size + test_size)
             if shrink_ratio < 1:
                 # proportionally shrink the sample size
-                logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
+                logger.info(
+                    f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
                 train_size = int(train_size * shrink_ratio)
                 validation_size = int(validation_size * shrink_ratio)
                 test_size = int(test_size * shrink_ratio)
-            logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
+            logger.info(f"Train: %d | Validation: %d | Test | %d" %
+                        (train_size, validation_size, test_size))
             # Train-test split
             train_df, remain_df = utils.split(
-                self.data, train_size, id_column)
+                self.data, train_size, id_col)
             val_df, remain_df = utils.split(
-                remain_df, validation_size, id_column)
+                remain_df, validation_size, id_col)
             test_df, _ = utils.split(
-                remain_df, test_size, id_column)
+                remain_df, test_size, id_col)
             # ID Sanity check
-            if id_column is not None:
-                assert not train_df[id_column].isin(val_df[id_column]).any()
-                assert not train_df[id_column].isin(test_df[id_column]).any()
-                assert not val_df[id_column].isin(test_df[id_column]).any()
+            if id_col is not None:
+                assert not train_df[id_col].isin(val_df[id_col]).any()
+                assert not train_df[id_col].isin(test_df[id_col]).any()
+                assert not val_df[id_col].isin(test_df[id_col]).any()
                 logger.info(f"Pass ID Sanity Check")
             if verbose:
                 utils.print_pretty_table(train_df, test_df, val_df,
-                                self.label_col, self.attribute_col)
+                                         self.label_col, self.attribute_col)
             return train_df, val_df, test_df
-        
+
         # w/ Sampling Params (n_test_env, alpha_train, alpha_test, prior_y, prior_z)
         # Default sampling value initialization
         if n_test_env is None:
             n_test_env = 10
-            logger.info(f"Default number of test distributions: %d" % n_test_env)
+            logger.info(f"Default number of test distributions: %d" %
+                        n_test_env)
         if py is None:
             py = self.py
             logger.info(f"Sampling with the Native P(Y) %.2f" % py)
-        
+
         if pz is None:
-            pz =self.pz
+            pz = self.pz
             logger.info(f"Sampling with the Native P(Z) %.2f" % pz)
-        
+
         if alpha_train is None:
             # Use the alpha in the dataset
             alpha_train = self.alpha_binary
-            logger.info("Sampling with the Native Alpha Value %.2f" % alpha_train)
+            logger.info("Sampling with the Native Alpha Value %.2f" %
+                        alpha_train)
 
         if alpha_test is None:
             alpha_test_log = np.linspace(np.log10(self.alpha_lower_bound), np.log10(
                 self.alpha_upper_bound), num=n_test_env, endpoint=True)
             alpha_test = np.array([10**x for x in alpha_test_log])
-        
+
         # Get the joint distributions of alpha values
-        train_joint_distributions = utils.alpha_to_joint_distribution(alpha_train, py, pz)
-        test_joint_distributions =  np.array([utils.alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
+        train_joint_distributions = utils.alpha_to_joint_distribution(
+            alpha_train, py, pz)
+        test_joint_distributions = np.array(
+            [utils.alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
 
         # calculate the mimimal sample size for each P[i][j]
-        minimal_required_samples_test = np.ceil(test_size * test_joint_distributions) # [n_test_env, n_attribute, n_label]
-        minimal_required_samples_test = np.max(minimal_required_samples_test, axis=0) # [n_attribute, n_label]
-        minimal_required_samples_train = np.ceil((train_size + validation_size) * train_joint_distributions) # [n_attribute, n_label]
-        minimal_required_samples = minimal_required_samples_train + minimal_required_samples_test
-        
+        # [n_test_env, n_attribute, n_label]
+        minimal_required_samples_test = np.ceil(
+            test_size * test_joint_distributions)
+        # [n_attribute, n_label]
+        minimal_required_samples_test = np.max(
+            minimal_required_samples_test, axis=0)
+        # [n_attribute, n_label]
+        minimal_required_samples_train = np.ceil(
+            (train_size + validation_size) * train_joint_distributions)
+        minimal_required_samples = minimal_required_samples_train + \
+            minimal_required_samples_test
+
         # bound at the minimal shrink ratio
-        shrink_ratio = np.min(self.attribute_label_cnt / minimal_required_samples)
-        
+        shrink_ratio = np.min(self.attribute_label_cnt /
+                              minimal_required_samples)
+
         # Consider IDs in sample size calculation
         # A NP-hard problem
-        if id_column:
-            pivot_df, count_columns = utils.create_id_grouped_count_matrix(self.data, id_column, attribute_col, label_col)
-            shrink_ratio = utils.find_maximum_shrinkage_ratio(pivot_df, id_column, count_columns, minimal_required_samples_train, minimal_required_samples_test, upBound=shrink_ratio, precision=1/len(self.data))
-        
+        if id_col:
+            pivot_df, count_cols = utils.create_id_grouped_count_matrix(
+                self.data, id_col, attribute_col, label_col)
+            shrink_ratio = utils.find_maximum_shrinkage_ratio(
+                pivot_df, id_col, count_cols, minimal_required_samples_train, minimal_required_samples_test, upBound=shrink_ratio, precision=1/len(self.data))
+
         if shrink_ratio < 1:
             # proportionally shrink the sample size
-            logger.info(f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
+            logger.info(
+                f"Shinkage Ratio to the Original Dataset %.2f" % shrink_ratio)
             train_size = int(train_size * shrink_ratio)
             validation_size = int(validation_size * shrink_ratio)
             test_size = int(test_size * shrink_ratio)
-            logger.info(f"Maximun Dataset Size = %d after Sampling Based on the Sampling Configuation" % (train_size + validation_size + test_size))
-        logger.info(f"Train: %d | Validation: %d | Test | %d" % (train_size, validation_size, test_size))
+            logger.info(f"Maximun Dataset Size = %d after Sampling Based on the Sampling Configuation" % (
+                train_size + validation_size + test_size))
+        logger.info(f"Train: %d | Validation: %d | Test | %d" %
+                    (train_size, validation_size, test_size))
 
         # Sampling according to the sample size and the joint distribution
         df = self.data.copy()
         train_df, remain_df = utils.sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
-                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column)
+                                             attribute_col=attribute_col, label_col=label_col, id_col=id_col)
         val_df, remain_df = utils.sampling(data=remain_df, n=validation_size, joint_distribution=train_joint_distributions,
-                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column)
-        # sample on the same remain_df
+                                           attribute_col=attribute_col, label_col=label_col, id_col=id_col)
+        # Sampling on the same remain_df
         test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
-                                 attribute_col=attribute_col, label_col=label_col, id_col=id_column)[0] for test_joint_distribution in test_joint_distributions]
+                                     attribute_col=attribute_col, label_col=label_col, id_col=id_col)[0] for test_joint_distribution in test_joint_distributions]
         test_dict = {f"alpha=%.2f" % round(
             alpha, 2): df for alpha, df in zip(alpha_test, test_split)}
 
         # Sanity check
-        if id_column is not None:
+        if id_col is not None:
             test_df = pd.concat(test_split)
-            assert not train_df[id_column].isin(val_df[id_column]).any()
-            assert not train_df[id_column].isin(test_df[id_column]).any()
-            assert not val_df[id_column].isin(test_df[id_column]).any()
+            assert not train_df[id_col].isin(val_df[id_col]).any()
+            assert not train_df[id_col].isin(test_df[id_col]).any()
+            assert not val_df[id_col].isin(test_df[id_col]).any()
             logger.info(f"Pass ID Sanity Check")
         if verbose:
             utils.print_pretty_table(train_df, test_split, val_df,
-                               self.label_col, self.attribute_col)
+                                     self.label_col, self.attribute_col)
         return train_df, val_df, test_dict
 
     def _process(self):
@@ -236,18 +267,14 @@ class ProvenanceShiftDataset:
 
 
 class SHAC(ProvenanceShiftDataset):
-    def __init__(self, root):
-        self.root = root
+    def __init__(self, text_col: str = 'text', attribute_col: str = 'location', label_col: str = 'label', id_col: str = None, **kwargs):
+        self.input_shape = 1
         self.num_classes = 2
-        super().__init__(root)
-        if root is None:
-            raise ValueError('Data directory not specified!')
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _process(self, root):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        self.text_col = 'text'
-        self.attribute_col = 'location'
-        self.label_col = 'Drug'
         shac = load_SHAC(base_dir=root)
         shac = shac[['text', 'location', 'Drug']].fillna(False)
         shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
@@ -256,34 +283,36 @@ class SHAC(ProvenanceShiftDataset):
 
 
 class SHAC_test(ProvenanceShiftDataset):
-    def __init__(self, root):
-        self.root = root
+    def __init__(self, text_col: str = 'text', attribute_col: str = 'location', label_col: str = 'label', id_col: str = None, **kwargs):
+        self.input_shape = 1
         self.num_classes = 2
-        super().__init__(root)
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _process(self, root):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        self.text_col = 'text'
-        self.attribute_col = 'location'
-        self.label_col = 'label'
         (df_1, df_2), _, _ = load_data("shac")
         return pd.concat([df_1, df_2])
 
 
 class HateSpeech(ProvenanceShiftDataset):
-    def __init__(self, root):
+    def __init__(self, text_col: str = 'text', attribute_col: str = 'domain', label_col: str = 'label', id_col: str = None, **kwargs):
+        self.input_shape = 1
         self.num_classes = 2
-        super().__init__(root)
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process_hatespeech(self, root):
         # root = "/edata/tanys/hatespeech_decon"
         df_dynGen = load_HateSpeech_dynGen(
-            file=os.path.join(root, "Dynamically Generated Hate Dataset v0.2.3.csv"),
+            file=os.path.join(
+                root, "Dynamically Generated Hate Dataset v0.2.3.csv"),
         )
 
         df_wsf = load_HateSpeech_wsf(
             file=os.path.join(root, "hate-speech-dataset", "all_files"),
-            annotation_file=os.path.join(root, "hate-speech-dataset", "annotations_metadata.csv"),
+            annotation_file=os.path.join(
+                root, "hate-speech-dataset", "annotations_metadata.csv"),
         )
         df_dynGen['domain'] = 0
         df_wsf['domain'] = 1
@@ -294,9 +323,6 @@ class HateSpeech(ProvenanceShiftDataset):
         return df
 
     def _process(self, root):
-        self.text_col = 'text'
-        self.attribute_col = 'domain'
-        self.label_col = 'label'
         df = self._load_process_hatespeech(root)
         return df
 
@@ -308,9 +334,11 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
     A 30M Dataset after Processing
     '''
 
-    def __init__(self, root):
+    def __init__(self, text_col: str = 'reviewText', attribute_col: str = 'cloth', label_col: str = 'label', id_col: str = None, **kwargs):
+        self.input_shape = 1
         self.num_classes = 2
-        super().__init__(root)
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process(self, root):
         # review df
@@ -349,22 +377,21 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         return df_merged
 
     def _process(self, root):
-        self.text_col = 'reviewText'
-        self.attribute_col = 'cloth'
-        self.label_col = 'label'
         df = self._load_process(root)
         return df
 
+
 class CivilComments(ProvenanceShiftDataset):
-    def __init__(self, root):
+    def __init__(self, text_col: str = 'comment_text', attribute_col: str = 'black', label_col: str = 'toxicity', id_col: str = 'article_id', **kwargs):
         self.input_shape = 1
         self.num_classes = 2
-        super().__init__(root)
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process(self, root):
         civil = pd.read_csv(os.path.join(root, 'all_data_with_identities.csv'))
         civil['article_id'] = (civil['article_id']).astype(int)
-       
+
         one_hot_cols = [
             'male', 'female', 'LGBTQ', 'christian',
             'muslim', 'other_religion', 'black', 'white'
@@ -386,14 +413,11 @@ class CivilComments(ProvenanceShiftDataset):
             + civil['toxicity']
         ).astype(int)
 
-        civil = civil[['article_id', 'group', 'comment_text', 'toxicity'] + one_hot_cols]
+        civil = civil[['article_id', 'group',
+                       'comment_text', 'toxicity'] + one_hot_cols]
         civil = civil.dropna()
         return civil
-    
+
     def _process(self, root):
-        self.text_col = 'comment_text'
-        self.attribute_col = 'black'
-        self.label_col = 'toxicity'
-        self.id_column = 'article_id'
         df = self._load_process(root)
         return df
