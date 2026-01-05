@@ -7,7 +7,8 @@ import numpy as np
 import pandas as pd
 
 class Textdataset(Dataset):
-    def __init__(self, texts: Union[List[str], np.array], labels, tokenizer, new_token=None):
+    def __init__(self, texts: Union[List[str], np.array], labels, tokenizer, new_token=None, **kwargs):
+        self.kwargs = kwargs
         self.labels = np.array(labels, dtype=int)
         texts = pd.DataFrame(texts)
         for c in texts.columns:
@@ -26,7 +27,7 @@ class Textdataset(Dataset):
 
     def __getitem__(self, idx):
         text = self.texts.iloc[idx, :].tolist()
-        text = misc.tokenize_and_stack(text, self.tokenizer)
+        text = misc.tokenize_and_stack(text, self.tokenizer, **self.kwargs)
         return text, self.labels[idx]
 
 def get_attribute_label_cnt(data: pd.DataFrame, attribute_col: str, label_col: str) -> np.array:

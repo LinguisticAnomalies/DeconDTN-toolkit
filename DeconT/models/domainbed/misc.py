@@ -54,24 +54,33 @@ def accuracy(network, loader, weights, device):
 
     return correct / total
 
-def tokenize_and_stack(x, tokenizer):
-    def encode(texts):
+def tokenize_and_stack(x, tokenizer, **kwargs):
+    '''
+    Tokenize a batch of string and convert BatchEncoding to a stacked tensor.
+    '''
+    def encode(texts, tokenizer_params):
         encoded = tokenizer(
             texts,
-            padding="max_length",
-            truncation=True,
-            max_length=256,
-            return_tensors='pt'
+            **tokenizer_params
         )
         input_ids = encoded['input_ids'].unsqueeze(-1)      # (B, 256, 1)
         attention_mask = encoded['attention_mask'].unsqueeze(-1)  # (B, 256, 1)
         return torch.cat([input_ids, attention_mask], dim=-1).squeeze()     # (B, 256, 2)
 
+    # Default tokenizer params
+    tokenizer_params = {
+        "padding": "max_length",
+        "truncation": True,
+        "max_length": 256,
+        "return_tensors": "pt"
+    }
+    tokenizer_params.update(kwargs)
+
     if all(isinstance(s, str) for s in x):
-        x = encode(x)  # (B, 256, 2)
+        x = encode(x, tokenizer_params)  # (B, 256, 2)
     else:
         x = torch.cat(
-            [encode(group).unsqueeze(1) for group in x],  # (B, 1, 256, 2)
+            [encode(group, tokenizer_params).unsqueeze(1) for group in x],  # (B, 1, 256, 2)
             dim=1                                          # concat over group dimension
         ).squeeze()    # (B, G, 256, 2)
     
