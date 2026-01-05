@@ -193,8 +193,6 @@ def generate_experiment_configurations(
     return config
 
 
-
-
 def id_aware_split(
         df: pd.DataFrame,
         n_train: int,
@@ -431,11 +429,11 @@ def scale_matrix_to_n(joint_distribution: Union[List[float], np.array], n: int) 
     """
     # Scale the matrix
     scaled_matrix = joint_distribution * n
-    
+
     # Get the integer part and the decimal remainders
     sample_matrix = np.floor(scaled_matrix).astype(int)
     remainders = scaled_matrix - sample_matrix
-    
+
     # Distribute the 'diff' to the elements with the largest remainders
     diff = int(n - np.sum(sample_matrix))
     if diff > 0:
@@ -443,13 +441,14 @@ def scale_matrix_to_n(joint_distribution: Union[List[float], np.array], n: int) 
         inds = np.argpartition(remainders.flatten(), -diff)[-diff:]
         # Add 1 to those specific indices
         sample_matrix.flat[inds] += 1
-        
+
     return sample_matrix
 
-def get_attribute_label_cnt(data: pd.DataFrame, 
-                            attribute_col: str, 
+
+def get_attribute_label_cnt(data: pd.DataFrame,
+                            attribute_col: str,
                             label_col: str,
-                            n_attribute: int, 
+                            n_attribute: int,
                             n_label: int
                             ) -> np.array:
     """
@@ -468,7 +467,7 @@ def get_attribute_label_cnt(data: pd.DataFrame,
     Returns:
         np.array: A 2D array of shape (n_attribute, n_label) where each element 
             represents the count of samples for a specific attribute-label combination
-    
+
     Note:
         n_attribute and n_label are passing to avoid omission (e.g. some labels don't present in the Dataframe).
     """
@@ -479,10 +478,11 @@ def get_attribute_label_cnt(data: pd.DataFrame,
                 data[(data[attribute_col] == attribute) & (data[label_col] == label)])
     return attribute_label_cnt
 
-def get_alpha_boundary(prior_y: float, 
-                       prior_z: float, 
-                       alpha_empirical_min: float=0.1, 
-                       alpha_empirical_max: float=10) -> Tuple[float, float]:
+
+def get_alpha_boundary(prior_y: float,
+                       prior_z: float,
+                       alpha_empirical_min: float = 0.1,
+                       alpha_empirical_max: float = 10) -> Tuple[float, float]:
     """
     Caculate the alpha boundary given the marginal distribution P(Y) and P(Z)
 
@@ -498,11 +498,13 @@ def get_alpha_boundary(prior_y: float,
     alpha_min = max(alpha_empirical_min,
                     (prior_y + prior_z - 1) / (prior_z + 1e-8))
     if prior_z >= prior_y:
-        alpha_max = alpha_empirical_max # Boundless
+        alpha_max = alpha_empirical_max  # Boundless
     else:
-     alpha_max = min(alpha_empirical_max, (1 - prior_z) / (prior_y - prior_z))
+        alpha_max = min(alpha_empirical_max,
+                        (1 - prior_z) / (prior_y - prior_z))
 
     return alpha_min, alpha_max
+
 
 def get_alpha(data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
     """
@@ -548,9 +550,9 @@ def get_alpha_binary(data: pd.DataFrame, attribute_col: str, label_col: str) -> 
     """
     return [get_alpha(data, attribute_col, label_col)[1][1]]
 
-    
-def alpha_to_joint_distribution(alpha: float, 
-                                prior_y: float, 
+
+def alpha_to_joint_distribution(alpha: float,
+                                prior_y: float,
                                 prior_z: float) -> np.array:
     """
     Convert alpha value to joint distribution matrix.
@@ -578,12 +580,13 @@ def alpha_to_joint_distribution(alpha: float,
         return joint_distribution_matrix
     else:
         return NotImplementedError
-    
-def split(df: pd.DataFrame, p: Union[int, float]=0.8, id_column: str=None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+
+
+def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Split a DataFrame into training and testing sets.
 
-    If id_column is None, splits the DataFrame randomly. If id_column is provided,
+    If id_col is None, splits the DataFrame randomly. If id_col is provided,
     ensures that all rows with the same ID are in the same set (either all in train
     or all in test) to avoid data leakage.
 
@@ -592,23 +595,23 @@ def split(df: pd.DataFrame, p: Union[int, float]=0.8, id_column: str=None) -> Tu
         p (float or int): Proportion of samples to include in training set.
                             If p <= 1, it's treated as a proportion. If p > 1, 
                             it's treated as an absolute number of samples.
-        id_column (str, optional): Column name to use for grouping samples.
+        id_col (str, optional): Column name to use for grouping samples.
                                     If provided, all rows with the same ID will
                                     be assigned to the same set.
 
     Returns:
         tuple: A tuple containing (train_df, test_df) - the training and testing DataFrames
-    
+
     Example:
         >>> train_df, test_df = self._train_test_split(df, p=0.8)
-        >>> train_df, test_df = self._train_test_split(df, p=0.8, id_column='patient_id')
-    
+        >>> train_df, test_df = self._train_test_split(df, p=0.8, id_col='patient_id')
+
     Note:
         If id_col is provided, ID-awared sampling is conducted. Try max_trials times to get a subset with an exact length equals to the sample_size 
     """
     assert p >= 0
     sample_size = int(p * len(df)) if float(p) <= 1 else int(p)
-    if id_column is None:
+    if id_col is None:
         df = df.sample(frac=1).reset_index(drop=True)
         df["set"] = "test"
         df.iloc[:sample_size, df.columns.get_loc("set")] = "train"
@@ -616,12 +619,12 @@ def split(df: pd.DataFrame, p: Union[int, float]=0.8, id_column: str=None) -> Tu
         test_df = df[df["set"] == "test"]
     else:
         # Group by ID and get sample size per ID
-        id_counts = df[id_column].value_counts().reset_index()
-        id_counts.columns = [id_column, 'count']
+        id_counts = df[id_col].value_counts().reset_index()
+        id_counts.columns = [id_col, 'count']
 
         max_trials = 10
         trials = 0
-        # Try max_trials times to get a subset with an exact len = sample_size 
+        # Try max_trials times to get a subset with an exact len = sample_size
         while trials < max_trials:
             # Shuffle the IDs
             shuffled_ids = id_counts.sample(frac=1)
@@ -633,18 +636,23 @@ def split(df: pd.DataFrame, p: Union[int, float]=0.8, id_column: str=None) -> Tu
             last_id = None
             for _, row in shuffled_ids.iterrows():
                 if cumulative + row['count'] <= sample_size:
-                    train_ids.append(row[id_column])
+                    train_ids.append(row[id_col])
                     cumulative += row['count']
                 else:
                     # Try discarding the least samples
-                    remain_ids = shuffled_ids[~shuffled_ids[id_column].isin(train_ids)].copy()
+                    remain_ids = shuffled_ids[~shuffled_ids[id_col].isin(
+                        train_ids)].copy()
                     # Get the difference between id count and sample_size - cumulative
-                    remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - (sample_size - cumulative)
+                    remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - \
+                        (sample_size - cumulative)
                     # Get the one closest to 0
-                    remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(by='diff_to_the_last', ascending=True)
+                    remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(
+                        by='diff_to_the_last', ascending=True)
 
-                    last_id = remain_ids.iloc[0, remain_ids.columns.get_loc(id_column)]
-                    diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc("diff_to_the_last")]
+                    last_id = remain_ids.iloc[0,
+                                              remain_ids.columns.get_loc(id_col)]
+                    diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc(
+                        "diff_to_the_last")]
                     train_ids.append(last_id)
                     break
             if diff_to_the_last != 0:
@@ -653,27 +661,30 @@ def split(df: pd.DataFrame, p: Union[int, float]=0.8, id_column: str=None) -> Tu
                 break
 
         # Split and prune the DataFrame
-        train_df = df[df[id_column].isin(train_ids)].copy()
-        excessive_samples = train_df[train_df[id_column]==last_id].iloc[sample_size - cumulative:, :]
+        train_df = df[df[id_col].isin(train_ids)].copy()
+        excessive_samples = train_df[train_df[id_col]
+                                     == last_id].iloc[sample_size - cumulative:, :]
         if len(excessive_samples) > 0:
-            logger.info(f"Discarding %d Samples in ID-Awared Splitting" % (len(excessive_samples)))
-            train_df = pd.concat([train_df, excessive_samples]).drop_duplicates(keep=False)
-        test_df = df[~df[id_column].isin(train_ids)].copy()
+            logger.info(f"Discarding %d Samples in ID-Awared Splitting" %
+                        (len(excessive_samples)))
+            train_df = pd.concat([train_df, excessive_samples]
+                                 ).drop_duplicates(keep=False)
+        test_df = df[~df[id_col].isin(train_ids)].copy()
 
         # Sanity Check
-        assert not train_df[id_column].isin(test_df[id_column]).any()
+        assert not train_df[id_col].isin(test_df[id_col]).any()
         assert len(train_df) == sample_size
 
     return train_df, test_df
 
 
 def sampling(data: pd.DataFrame,
-                n: int, 
-                joint_distribution: Union[List[float], np.array],
-                attribute_col: str,
-                label_col: str,
-                id_col: str = None,
-                shuffle: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
+             n: int,
+             joint_distribution: Union[List[float], np.array],
+             attribute_col: str,
+             label_col: str,
+             id_col: str = None,
+             shuffle: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Sample data according to the joint distribution of attributes and labels.
 
@@ -700,11 +711,12 @@ def sampling(data: pd.DataFrame,
         attri, label = index
         sample_size = int(sample_size)
         d = data[(data[attribute_col] == attri)
-                & (data[label_col] == label)]
+                 & (data[label_col] == label)]
         # Not enough sample, return all
         if len(d) < sample_size:
             d_x_y = d
-            logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (sample_size, len(d)))
+            logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (
+                sample_size, len(d)))
         else:
             d_x_y, remain_d_x_y = split(d, sample_size, id_col)
         subset.append(d_x_y)
@@ -712,7 +724,7 @@ def sampling(data: pd.DataFrame,
     # Shuffle
     if shuffle:
         subset = subset.sample(frac=1).reset_index(drop=True)
-    
+
     remain_df = pd.concat([data, subset]).drop_duplicates(keep=False)
     if id_col:
         remain_df = remain_df[~remain_df[id_col].isin(subset[id_col])]
@@ -730,37 +742,39 @@ def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str,
         id_col (str): The name of the column containing id values
         attribute_col (str): The name of the column containing attribute values
         label_col (str): The name of the column containing label values
-    
+
     Returns:
         Tuple(pd.Dataframe, List[str]): A pivot dataframe with count of (attribute, label) pairs per ID and the count column names (attribute_label)
     """
-    
+
     attr_list = df[attr_col].unique()
     label_list = df[label_col].unique()
-    
+
     # Create a grouped count
     # This gives: ID | Attr | Label | Count
-    counts = df.groupby([id_col, attr_col, label_col]).size().reset_index(name='count')
-    
+    counts = df.groupby([id_col, attr_col, label_col]
+                        ).size().reset_index(name='count')
+
     # Pivot the data
-    pivot_df = counts.pivot(index=id_col, columns=[attr_col, label_col], values='count')
-    
+    pivot_df = counts.pivot(index=id_col, columns=[
+                            attr_col, label_col], values='count')
+
     # Flatten the MultiIndex columns (e.g., ('a', 'b') -> 'a_b')
     pivot_df.columns = [f"{attr}_{label}" for attr, label in pivot_df.columns]
-    
+
     # Fill NaNs with 0 (a missing pair means a count of 0)
     pivot_df = pivot_df.fillna(0).reset_index()
-    
+
     # Reindex to ensure ALL permutations exist, even if count is 0
     all_perms = [f"{a}_{l}" for a in attr_list for l in label_list]
     for col in all_perms:
         if col not in pivot_df.columns:
             pivot_df[col] = 0
-            
-    return pivot_df[ [id_col] + all_perms ], all_perms
+
+    return pivot_df[[id_col] + all_perms], all_perms
 
 
-def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col:str, count_cols: List[str], target1: List[int], target2: List[int]) -> bool:
+def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols: List[str], target1: List[int], target2: List[int]) -> bool:
     '''
     Check whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
 
@@ -774,45 +788,46 @@ def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col:str, count_cols:
     Returns
         bool: Whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
     '''
-    
+
     assert len(df[id_col].unique()) == len(df)
 
     target1 = ratio * target1
     target2 = ratio * target2
-    
+
     # Compute cumulative sums for all value columns
     cum_sums = df[count_cols].cumsum()
 
     # Find the transition point for target 1
     # Check where ALL columns in a row have reached or exceeded their target1 values
     target1_reached_mask = (cum_sums >= target1).all(axis=1)
-    
+
     if not target1_reached_mask.any():
-        return False # Target 1 was never fully met
-    
+        return False  # Target 1 was never fully met
+
     # Get the index of the first row that satisfies Target 1
     idx_target1_end = target1_reached_mask.idxmax()
-    
+
     # Get the cumulative totals at the exact moment Target 1 was completed
     totals_at_s1 = cum_sums.loc[idx_target1_end]
-    
+
     # Calculate Target 2 values by subtracting Target 1's closing totals
     # from the remaining rows in the cumulative sum
     cum_sums_target2 = cum_sums.loc[idx_target1_end:] - totals_at_s1
-    
+
     # Find the transition point for Target 2
     target2_reached_mask = (cum_sums_target2 >= target2).all(axis=1)
-    
+
     return target2_reached_mask.any()
-    
-def find_maximum_shrinkage_ratio(df: pd.DataFrame, 
-                                id_col: str, 
-                                value_cols: List[str], 
-                                target_list1: List[int], 
-                                target_list2: List[int], 
-                                precision=0.01, 
-                                upBound=1
-                                ) -> float:
+
+
+def find_maximum_shrinkage_ratio(df: pd.DataFrame,
+                                 id_col: str,
+                                 value_cols: List[str],
+                                 target_list1: List[int],
+                                 target_list2: List[int],
+                                 precision=0.01,
+                                 upBound=1
+                                 ) -> float:
     '''
     Binary search for the maximum ratio at which a dataframe can be split into two subsets that are independent on the ID column, 
     where each subset meets the specified target sizes. 
@@ -828,14 +843,14 @@ def find_maximum_shrinkage_ratio(df: pd.DataFrame,
     Returns:
         float: The maximum feasible shrinkage ratio that allows for a valid ID-independent split
     '''
-    
+
     target_list1 = np.array(target_list1, dtype=int).ravel()
     target_list2 = np.array(target_list2, dtype=int).ravel()
-    
+
     low = 0
     high = upBound
     best_ratio = upBound
-    
+
     # Binary search for the maximum ratio
     while (high - low) > precision:
         mid = (low + high) / 2
@@ -844,5 +859,5 @@ def find_maximum_shrinkage_ratio(df: pd.DataFrame,
             low = mid
         else:
             high = mid
-            
+
     return best_ratio
