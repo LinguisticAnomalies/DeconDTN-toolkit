@@ -138,7 +138,7 @@ With sampling parameters `[n_test_env, alpha_train, alpha_test, py, pz]`, we can
 - Introduce spurious correlations between the confounder $Y$ and the label $Z$ in train and test time to stress test the model.
 ```python
 # A greedy sampling strategy while preserving the proportion of train-val-test size
-train_df, val_df, test_series= dataset.alpha_split(
+train_df, val_df, test_df, test_ids = dataset.alpha_split(
     alpha_train=alpha_train,
     train_size=0.7,
     validation_size=0.1,
@@ -148,12 +148,17 @@ train_df, val_df, test_series= dataset.alpha_split(
     random_state=2025,
     verbose=True)
 ```
-`alpha_split()` returns a train dataframe, a validation dataframe, and a series of test dataframes with different strength of spurious correlation.
 * `py: float` controls the marginal distribution of $P_{\sim D}(Y)$. Defaults to $P_{\sim D}(Y)$. 
 * `pz: float` controls the marginal distribution of $P_{\sim D}(Z)$. Defaults to $P_{\sim D}(Z)$.
 * `alpha_train: float` controls the strength of the spurious correlation in the training set. Defaults to $\alpha_{\sim D}$.
 * `n_test_envs: int` controls the number of test dataframes by speficying. Defaults to 10. 
 * `alpha_test: Union[float, List[float]]` controls the strength of the spurious correlation in the test set. If `alpha_test` and `n_test_envs` are not defined, it will create a default test series.
+
+`alpha_split()` returns a train dataframe, a validation dataframe, a test dataframe, and a series of test ids `[n_test_envs, n_test_samples]` corresponding to different strength of spurious correlation. Subset with different strength of spurious correlation can be access via
+```python
+for test_id in test_ids:
+    print(test_df.loc[test_id])
+```
 
 ### Use an Alternative Attribute/Label
 You can either specify the alternative attribute/label in instance creation or modify the property of the dataclass.

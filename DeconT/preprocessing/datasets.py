@@ -1,6 +1,6 @@
 import numpy as np
 import pandas as pd
-from typing import Union, List, Tuple
+from typing import Union, List, Tuple, Optional
 from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd, load_data
 from DeconT.preprocessing import utils
 import random
@@ -91,7 +91,7 @@ class ProvenanceShiftDataset:
                     pz: float = None,
                     random_state: int = 42,
                     verbose: bool = True
-                    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+                    ) -> Tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, Optional[List[np.array]]]:
         """
         Split the dataset into training, validation, and test sets.
         If sampling parameters given, perform alpha-split for training and 
@@ -114,14 +114,16 @@ class ProvenanceShiftDataset:
             pz (float): A sampling parameter to determine the marginal distribution P(Z)
 
         Returns:
-            tuple: (train_df, val_df, test_dict) where:
-                - train_df: Training dataframe
-                - val_df: Validation dataframe
-                - test_dict: Dictionary mapping alpha values to test dataframes
+            tuple: (train_df, val_df, test_df, test_ids) where:
+                - train_df (pd.Dataframe): Training dataframe
+                - val_df (pd.Dataframe): Validation dataframe
+                - test_df (pd.Dataframe): Test dataframe (the union of test subsets)
+                - test_ids (Optional[List[np.array]]): the index of the test envs
 
         Note:
             If none of the sampling args (n_test_env, alpha_train, alpha_test, prior_y, 
-            prior_z) provided, return without sampling the dataframe. 
+            prior_z) provided, return without sampling the dataframe. if sampling args
+            are provided, return test_ids additionally, where len(test_ids) == n_test_env.
         """
         # set random seeds
         random.seed(random_state)

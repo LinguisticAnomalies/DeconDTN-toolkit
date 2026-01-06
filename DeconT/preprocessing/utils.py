@@ -498,7 +498,9 @@ def get_alpha_boundary(prior_y: float,
         alpha_empirical_max (float, optional): The maximal hard bound. Defaults to 10.0.
 
     Returns:
-        Tuple (float, float): A tuple containing (alpha_min, alpha_max) - the lower and upper bound of the alpha value.
+        Tuple (float, float):
+            - alpha_min (float): the lower bound of the alpha value.
+            - alpha_max (float): the upper bound of the alpha value.
     """
     alpha_min = max(alpha_empirical_min,
                     (prior_y + prior_z - 1) / (prior_z + 1e-8))
@@ -550,8 +552,7 @@ def get_alpha_binary(data: pd.DataFrame, attribute_col: str, label_col: str) -> 
         label_col (str): The name of the column containing the binary label values
 
     Returns:
-        float: A single float value representing the ratio 
-                P(Y=1|Z=1)/P(Y=1|Z=0) where Y is the label and Z is the attribute
+        float: P(Y=1|Z=1)/P(Y=1|Z=0) where Y is the label and Z is the attribute
     """
     return get_alpha(data, attribute_col, label_col)[1][1]
 
@@ -605,7 +606,9 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> T
                                     be assigned to the same set.
 
     Returns:
-        tuple: A tuple containing (train_df, test_df) - the training and testing DataFrames
+        tuple:(train_df, test_df) where: 
+            - train_df (pd.Dataframe): Training dataframe
+            - test_df (pd.Dataframe): Test dataframe
 
     Example:
         >>> train_df, test_df = self._train_test_split(df, p=0.8)
