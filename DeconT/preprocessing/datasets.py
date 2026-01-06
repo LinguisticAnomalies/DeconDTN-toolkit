@@ -165,8 +165,8 @@ class ProvenanceShiftDataset:
                 assert not val_df[id_col].isin(test_df[id_col]).any()
                 logger.info(f"Pass ID Sanity Check")
             if verbose:
-                utils.print_pretty_table(train_df, test_df, val_df,
-                                         self.label_col, self.attribute_col)
+                utils.print_pretty_table(train_df=train_df, test_dfs=test_df, val_df=val_df,
+                                         label_col=self.label_col, domain_col=self.attribute_col)
             return train_df, val_df, test_df
 
         # w/ Sampling Params (n_test_env, alpha_train, alpha_test, prior_y, prior_z)
@@ -244,22 +244,29 @@ class ProvenanceShiftDataset:
         val_df, remain_df = utils.sampling(data=remain_df, n=validation_size, joint_distribution=train_joint_distributions,
                                            attribute_col=attribute_col, label_col=label_col, id_col=id_col)
         # Sampling on the same remain_df
+        remain_df['test_id'] = np.arange(len(remain_df), dtype=int)
         test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
                                      attribute_col=attribute_col, label_col=label_col, id_col=id_col)[0] for test_joint_distribution in test_joint_distributions]
         test_dict = {f"alpha=%.2f" % round(
             alpha, 2): df for alpha, df in zip(alpha_test, test_split)}
 
+        shift_samples_id = []
+        for subset in test_split:
+            ids = subset['test_id'].to_numpy(dtype=int)
+            shift_samples_id.append(ids)
+        self.shift_samples_id = shift_samples_id
+        test_df = pd.concat(test_split).drop_duplicates()
+
         # Sanity check
         if id_col is not None:
-            test_df = pd.concat(test_split)
             assert not train_df[id_col].isin(val_df[id_col]).any()
             assert not train_df[id_col].isin(test_df[id_col]).any()
             assert not val_df[id_col].isin(test_df[id_col]).any()
             logger.info(f"Pass ID Sanity Check")
         if verbose:
-            utils.print_pretty_table(train_df, test_split, val_df,
-                                     self.label_col, self.attribute_col)
-        return train_df, val_df, test_dict
+            utils.print_pretty_table(train_df=train_df, test_dfs=test_df, test_ids=shift_samples_id, val_df=val_df,
+                                     label_col=self.label_col, domain_col=self.attribute_col)
+        return train_df, val_df, test_df, shift_samples_id
 
     def _process(self):
         '''Define df, text_col, attribute_col, label_col, and id_col (optional)'''
