@@ -374,7 +374,7 @@ def create_joint_split(
     }
 
 
-def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, List[pd.DataFrame]],
+def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, List[pd.DataFrame]], test_ids: Optional[List[np.array]] = None,
                         val_df: Optional[pd.DataFrame] = None, label_col='target', domain_col='confounder') -> None:
     
     # Train df
@@ -400,7 +400,13 @@ def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, Lis
     
     # Test df
     if isinstance(test_dfs, pd.DataFrame):
-        test_dfs = [test_dfs]
+        # Input a single test df w/o test_ids
+        if not test_ids:
+            test_dfs = [test_dfs]
+        # Input a single test df w/ test_ids
+        else:
+            test_dfs = test_dfs.set_index(['test_id'])
+            test_dfs = [test_dfs.loc[ids] for ids in test_ids]
     for test_df in test_dfs:
         n_z1_test_pos = len(test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])
         n_z0_test_pos = len(test_df[(test_df[domain_col] == 0) & (test_df[label_col] == 1)])
