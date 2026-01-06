@@ -73,7 +73,7 @@ class ShiftEval:
         
         # calculate the slope of the log-log plot of alpha_test and auprc
         auprc_list = np.array([all_results[alpha_test]['auprc'] for alpha_test in all_results])
-        alpha_test_list = np.array([float(alpha_test.split('=')[1]) for alpha_test in all_results])
+        alpha_test_list = list(all_results.keys())
         coef, _ = get_coefLog10(alpha_test_list, auprc_list)
         all_results['coef'] = coef
         
