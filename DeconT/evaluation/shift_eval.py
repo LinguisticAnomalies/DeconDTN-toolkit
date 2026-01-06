@@ -9,6 +9,7 @@ import pandas as pd
 import numpy as np
 import statsmodels.api as sm    
 import matplotlib.pyplot as plt
+from DeconT.preprocessing.utils import get_alpha_binary
 
 logging.basicConfig(
     level=logging.INFO,
@@ -36,10 +37,13 @@ class ShiftEval:
             self.passed_instances[idx] = output[i]
     
 
-    def eval(self, test_set: Union[pd.DataFrame, Dict[str, pd.DataFrame]], output_figs: bool = False):
-        if isinstance(test_set, pd.DataFrame):
+    def eval(self, test_set: Union[pd.DataFrame, Dict[str, pd.DataFrame]], test_ids: Optional[List[np.array]] = None, output_figs: bool = False):
+        if isinstance(test_set, pd.DataFrame) and not test_ids:
             self.mode = 'point'
             logger.info(f"input test_set is a single dataframe, using point estimation")
+        if isinstance(test_set, pd.DataFrame) and test_ids:
+            self.mode = 'refactor'
+            logger.info(f"input a single dataframe and a set of test ids, using point estimation")
         elif isinstance(test_set, Dict):
             self.mode = 'full'
             logger.info(f"input test_set is a dictionary of dataframes, using full estimation")
@@ -50,8 +54,32 @@ class ShiftEval:
             results = self._eval_full(self.model, test_set, output_figs)
         elif self.mode == 'point':
             results = self._eval_point(self.model, test_set)
+        elif self.mode == 'refactor':
+            results = self._eval_refactor(self.model, test_set, test_ids, output_figs)
         return results
 
+    def _eval_refactor(self, model, test_df, test_ids, output_figs: bool = False):
+        test_df = test_df.set_index(['test_id']).copy()
+        # Single forward
+        output = model.predict_proba(test_df)
+        test_df['prob'] = output
+        all_results = {}
+        for test_id in test_ids:
+            y_true = test_df.loc[test_id, self.label_col]
+            y_prob = test_df.loc[test_id, 'prob']
+            metrics = calculate_metrics(y_true, y_prob, test_df.loc[test_id, self.confounder_col])
+            alpha = get_alpha_binary(test_df.loc[test_id], self.confounder_col, self.label_col)
+            all_results[alpha] = metrics
+        
+        # calculate the slope of the log-log plot of alpha_test and auprc
+        auprc_list = np.array([all_results[alpha_test]['auprc'] for alpha_test in all_results])
+        alpha_test_list = np.array([float(alpha_test.split('=')[1]) for alpha_test in all_results])
+        coef, _ = get_coefLog10(alpha_test_list, auprc_list)
+        all_results['coef'] = coef
+        
+        if output_figs:
+            self.make_figures(auprc_list, alpha_test_list, coef)
+        return all_results
 
     def _eval_full(self, model, test_df, output_figs: bool = False):
         if not isinstance(test_df, Dict):
