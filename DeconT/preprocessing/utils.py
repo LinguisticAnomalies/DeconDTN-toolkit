@@ -541,7 +541,7 @@ def get_alpha(data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
     return alpha_matrix
 
 
-def get_alpha_binary(data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
+def get_alpha_binary(data: pd.DataFrame, attribute_col: str, label_col: str) -> float:
     """
     Calculate the alpha = P(Y=1|Z=1)/P(Y=1|Z=0) in the binary case.
 
@@ -554,7 +554,7 @@ def get_alpha_binary(data: pd.DataFrame, attribute_col: str, label_col: str) -> 
         float: A single float value representing the ratio 
                 P(Y=1|Z=1)/P(Y=1|Z=0) where Y is the label and Z is the attribute
     """
-    return [get_alpha(data, attribute_col, label_col)[1][1]]
+    return get_alpha(data, attribute_col, label_col)[1][1]
 
 
 def alpha_to_joint_distribution(alpha: float,
