@@ -22,7 +22,7 @@ def main(args):
     # else:
     #     raise NotImplementedError
     
-    train_df, val_df, test_series= dataset.alpha_split(alpha_train=alpha_train,
+    train_df, val_df, test_df, test_ids = dataset.alpha_split(alpha_train=alpha_train,
         train_size=0.7,
         validation_size=0.1,
         test_size=0.2,
@@ -59,7 +59,7 @@ def main(args):
         confounder_col=dataset.attribute_col,
         alpha_train=alpha_train
     )
-    print(evaluator.eval(test_series, output_figs=True))
+    print(evaluator.eval(test_df, test_ids, output_figs=True))
         
 
 if __name__ == "__main__":

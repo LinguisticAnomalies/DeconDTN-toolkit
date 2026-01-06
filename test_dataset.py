@@ -45,7 +45,7 @@ def main(args):
     # w/ sampling params
     # Demo 1: proportion-based spliting
     # A greedy sampling strategy while preserving the proportion of train-val-test size
-    train_df, val_df, test_series= dataset.alpha_split(
+    train_df, val_df, test_df, test_ids = dataset.alpha_split(
         alpha_train=alpha_train,
         train_size=0.7,
         validation_size=0.1,
@@ -63,7 +63,7 @@ def main(args):
     # Demo 2: size-based spliting
     # Sampling parameters with sufficient samples
     # Return exact samples following the target distribution
-    train_df, val_df, test_series= dataset.alpha_split(
+    train_df, val_df, test_df, test_ids = dataset.alpha_split(
         alpha_train=alpha_train,
         train_size=500, # replace the proportion with a sample size here
         validation_size=120,
@@ -76,7 +76,7 @@ def main(args):
     # Demo 3: size-based spliting
     # Sampling parameters with insufficient samples
     # A greedy sampling strategy while preserving the proportion of train-val-test size
-    train_df, val_df, test_series= dataset.alpha_split(
+    train_df, val_df, test_df, test_ids = dataset.alpha_split(
         alpha_train=alpha_train,
         train_size=7000, # replace the proportion with an excessive sample size here
         test_size=2000,
@@ -89,7 +89,7 @@ def main(args):
     # w/o sampling params
     # Demo 4: size-based spliting
     # preserve the train and test set without sampling
-    train_df, val_df, test_series= dataset.alpha_split(
+    train_df, val_df, test_df = dataset.alpha_split(
         train_size=500, # remove sampling params here
         test_size=300,
         random_state=2025,
