@@ -222,7 +222,7 @@ class Trainer():
                     colwidth=12)
 
                 results.update({
-                    'args': vars(args)
+                    'args': args
                 })
 
                 # Model Selection
