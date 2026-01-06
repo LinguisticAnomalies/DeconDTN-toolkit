@@ -405,7 +405,6 @@ def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, Lis
             test_dfs = [test_dfs]
         # Input a single test df w/ test_ids
         else:
-            test_dfs = test_dfs.set_index(['test_id'])
             test_dfs = [test_dfs.loc[ids] for ids in test_ids]
     for test_df in test_dfs:
         n_z1_test_pos = len(test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])

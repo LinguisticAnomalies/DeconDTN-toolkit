@@ -256,6 +256,7 @@ class ProvenanceShiftDataset:
             shift_samples_id.append(ids)
         self.shift_samples_id = shift_samples_id
         test_df = pd.concat(test_split).drop_duplicates()
+        test_df = test_df.set_index(['test_id']).copy()
 
         # Sanity check
         if id_col is not None:

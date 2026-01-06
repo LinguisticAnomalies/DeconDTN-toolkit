@@ -59,7 +59,6 @@ class ShiftEval:
         return results
 
     def _eval_refactor(self, model, test_df, test_ids, output_figs: bool = False):
-        test_df = test_df.set_index(['test_id']).copy()
         # Single forward
         output = model.predict_proba(test_df)
         test_df['prob'] = output
