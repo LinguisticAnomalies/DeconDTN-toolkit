@@ -192,9 +192,16 @@ class ProvenanceShiftDataset:
                         alpha_train)
 
         if alpha_test is None:
-            alpha_test_log = np.linspace(np.log10(self.alpha_lower_bound), np.log10(
-                self.alpha_upper_bound), num=n_test_env, endpoint=True)
+            alpha_lower_bound = utils.get_alpha_boundary(
+                py, pz, self.alpha_empirical_min, self.alpha_empirical_max)[0]
+            alpha_upper_bound = utils.get_alpha_boundary(
+                py, pz, self.alpha_empirical_min, self.alpha_empirical_max)[1]
+            alpha_test_log = np.linspace(np.log10(alpha_lower_bound), np.log10(
+                alpha_upper_bound), num=n_test_env, endpoint=True)
             alpha_test = np.array([10**x for x in alpha_test_log])
+            alpha_test_str = ", ".join(f"{a:.2f}" for a in alpha_test)
+            logger.info(
+                "Sampling the Test Data with Alpha Values [" + alpha_test_str + "]")
 
         # Get the joint distributions of alpha values
         train_joint_distributions = utils.alpha_to_joint_distribution(
