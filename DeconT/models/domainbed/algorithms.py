@@ -972,3 +972,63 @@ class DFR(ERM):
         self.step += 1
 
         return {'loss': loss.item(), 'penalty': penalty.item()}
+    
+
+class LfF(Algorithm):
+    """
+    Learning from Failure (LfF) [https://arxiv.org/pdf/2007.02561.pdf]
+    """
+    def __init__(self, model_id, num_classes, num_domains, hparams):
+        super(LfF, self).__init__(model_id, num_classes, num_domains, hparams)
+
+        self.pred_model = ERM(model_id, num_classes, num_domains, hparams)        
+
+        self.biased_featurizer = networks.Featurizer(model_id, hparams)
+        self.biased_classifier = networks.Classifier(
+            self.biased_featurizer.n_outputs,
+            num_classes,
+            self.hparams['nonlinear_classifier']
+        )
+        self.biased_network = nn.Sequential(self.biased_featurizer, self.biased_classifier)
+        self.biased_network.zero_grad()
+        self.optimizer_b = torch.optim.Adam(
+            self.biased_network.parameters(),
+            lr=self.hparams["lr"],
+            weight_decay=self.hparams['weight_decay']
+        )
+
+        self.q = self.hparams['LfF_q']
+
+    def GCE(self, logits, targets):
+        p = F.softmax(logits, dim=1)
+        Yg = torch.gather(p, 1, torch.unsqueeze(targets, 1))
+        loss = F.cross_entropy(logits, targets, reduction='none') * (Yg.squeeze().detach()**self.q)*self.q
+        return loss
+
+    def update(self, minibatches):
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+        pred_logits = self.pred_model.predict(all_x) 
+        biased_logits = self.biased_network(all_x)
+        loss_gce = self.GCE(biased_logits, all_y)
+        ce_b = F.cross_entropy(biased_logits, all_y, reduction='none')
+        ce_d = F.cross_entropy(pred_logits, all_y, reduction='none')
+        weights = (ce_b/(ce_b + ce_d + 1e-8)).detach()
+
+        self.optimizer_b.zero_grad()
+        self.pred_model.optimizer.zero_grad()
+
+        loss_pred = (ce_d * weights).mean()
+        loss = loss_pred.mean() + loss_gce.mean()
+        loss.backward()
+
+        self.optimizer_b.step()
+        self.pred_model.optimizer.step()
+
+        self.biased_network.zero_grad()
+        self.pred_model.zero_grad()
+
+        return {'loss': loss.item(), 'loss_pred': loss_pred.mean().item(), 'loss_gce': loss_gce.mean().item()}
+
+    def predict(self, x):
+        return self.pred_model.predict(x)
