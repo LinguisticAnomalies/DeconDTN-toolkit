@@ -12,7 +12,7 @@ from DeconT.preprocessing import datasets
 
 def main(args):
     alpha_train = 0.25
-    dataset = datasets.SHAC(root='/edata/xiruod/SocialDeterminants_SHAC_n2c2_2022/n2c2_sdoh_challenge')
+    dataset = datasets.SHAC_test(root='/edata/xiruod/SocialDeterminants_SHAC_n2c2_2022/n2c2_sdoh_challenge')
 
     # Or can be loaded using
     # dataset = "SHAC"
@@ -23,11 +23,13 @@ def main(args):
     #     raise NotImplementedError
     
     train_df, val_df, test_series= dataset.alpha_split(alpha_train=alpha_train,
-        test_size=300,
+        train_size=0.7,
+        validation_size=0.1,
+        test_size=0.2,
         pz=0.5,
         py=0.5,
         random_state=2025,
-        validation_size=120)
+        )
     if args.algorithm == "backdoor":
         model = BackDoorAdjust(
             label=dataset.label_col,
