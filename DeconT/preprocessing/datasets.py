@@ -29,6 +29,7 @@ class ProvenanceShiftDataset:
                  attribute_col: str,
                  label_col: str,
                  id_col: str = None,
+                 data: pd.DataFrame = None,
                  **kwargs):
         super().__init__()
         self.text_col = text_col
@@ -38,7 +39,13 @@ class ProvenanceShiftDataset:
         self.alpha_empirical_max = kwargs.get("alpha_empirical_max", 10)
         self.alpha_empirical_min = kwargs.get("alpha_empirical_min", 0.1)
         self.kwargs = kwargs
-        self.data = self._process(**kwargs)
+        if data:
+            self.data = data
+        else:
+            self.data = self._process(**kwargs)
+        
+        assert isinstance(self.data, pd.DataFrame)
+        assert self.text_col
         assert self.label_col
         assert self.attribute_col
 

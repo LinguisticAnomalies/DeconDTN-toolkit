@@ -178,6 +178,15 @@ print(civilcomments.pz)
 ```
 
 ## Extending Datasets in This Toolkit
+### Init with A Dataframe
+Simply init `ProvenanceShiftDataset` with a dataframe to use an arbitrary dataframe in this toolkit
+```python
+from DeconT.preprocessing.datasets import ProvenanceShiftDataset
+my_dataset = ProvenanceShiftDataset(data=my_df, text_col='a', attribute_col='b', label_col='c')
+print(my_dataset.attribute_label_cnt)
+```
+
+### Add a Data Class
 To add your dataset to this toolkit, you need to 
 - Create a subclass of `ProvenanceShiftDataset` in `DeconT.preprocessing.datasets`
 - Define the default `[text_col, attribute_col, label_col, id_col]`
