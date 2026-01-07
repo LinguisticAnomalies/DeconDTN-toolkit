@@ -25,7 +25,7 @@ DATASETS = [
 
 class ProvenanceShiftDataset:
     def __init__(self,
-                 text_col: str,
+                 text_col: Union[str, List[str]],
                  attribute_col: str,
                  label_col: str,
                  id_col: str = None,
@@ -435,4 +435,23 @@ class CivilComments(ProvenanceShiftDataset):
 
     def _process(self, root):
         df = self._load_process(root)
+        return df
+
+
+class MultiNLI(ProvenanceShiftDataset):
+    def __init__(self, text_col: List[str] = ['premise', 'hypothesis'], attribute_col: str = 'fiction', label_col: str = 'non_entailment', id_col: str = 'promptID', **kwargs):
+        self.input_shape = 1
+        self.num_classes = 2
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
+
+    def _process(self, **kwargs):
+        splits = {'train': 'data/train-00000-of-00001.parquet', 'validation_matched': 'data/validation_matched-00000-of-00001.parquet',
+                  'validation_mismatched': 'data/validation_mismatched-00000-of-00001.parquet'}
+        df = pd.read_parquet(
+            "hf://datasets/nyu-mll/multi_nli/" + splits["train"])
+        df["non_entailment"] = (df["label"] != 0).astype(int)
+        for genre in df["genre"].unique():
+            df[genre] = (df["genre"] == genre).astype(int)
+
         return df

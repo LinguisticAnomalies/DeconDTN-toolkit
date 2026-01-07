@@ -36,7 +36,7 @@ Send us a PR to add your algorithm! Our implementations use the hyper-parameter 
 The [currently available datasets](./DeconT/preprocessing/) are:
 
 * CivilComments ([Borkan et al., 2019](https://arxiv.org/abs/1903.04561)) from the [WILDS benchmark](https://arxiv.org/abs/2012.07421)
-* MultiNLI ([Williams et al., 2017](https://arxiv.org/abs/1704.05426)) (TBD)
+* MultiNLI ([Williams et al., 2017](https://arxiv.org/abs/1704.05426))
 * MIMICNotes ([Johnson et al., 2016](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4878278/)) from the [SubpopBench](https://arxiv.org/abs/2302.12254)
 * AmazonReviews ([Ni et al., 2019](https://aclanthology.org/D19-1018/)) from [Veith et al., 2021](https://arxiv.org/abs/2106.00545)
 * SHAC [(Lybarger et al., 2021](https://www.sciencedirect.com/science/article/pii/S1532046420302598))
