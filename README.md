@@ -5,11 +5,17 @@
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 
-DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification. The toolkit includes an **evaluation framework** for assessment of robustness to confounding shifts in which the proportion of positive examples changes with a confounding variable. For example, if a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. $P(y|source1) != P(y|source2)$). In this situation a model may learn to recognize the data source, and make predictions in accordance with their class distribution, rather than on the basis of relevant features. This scenario, which we refer to as **provenance shift**, was the primary motivating use case for the development of the DeconDTN toolkit, though the same evaluation framework and methods of mitigation can apply to other confounding variables also. The evaluation framework mediates evaluation of a model across different degrees of shift in the class distribution from each source, to quantify robustness to confounding shift, and model performance when it is extrame. In addition it includes a range of **algorithms** with the potential to mitigate for confounding shift, and code to evaluate performance using a range of **benchmark datasets**. 
+DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification. 
+
+### Features
+If a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. $P(Y \mid \text{source1}) \neq P(Y \mid \text{source2})$). In this situation a model may learn to recognize the data source, and make predictions in accordance with their class distribution, rather than on the basis of relevant features. This scenario, which we refer to as **provenance shift**, was the primary motivating use case for the development of the DeconDTN toolkit, though the same evaluation framework and methods of mitigation can apply to other confounding variables also.
+- An [**evaluation framework**](./DeconT/evaluation) for assessment of robustness to confounding shifts in which the proportion of positive examples changes with a confounding variable. 
+- A range of [**algorithms**](./DeconT/models) with the potential to mitigate for confounding shift 
+- A range of [**benchmark datasets**](./DeconT/preprocessing) to evaluate performance. 
 
 ### Available Algorithms
 
-The [currently available algorithms](./DeconT/models/domainbed/algorithms.py) are:
+The [**currently available algorithms**](./DeconT/models) are:
 
 * Empirical Risk Minimization (**ERM**, [Vapnik, 1998](https://www.wiley.com/en-fr/Statistical+Learning+Theory-p-9780471030034))
 * Data Re-Sampling (**ReSample**, [Japkowicz, 2000](https://site.uottawa.ca/~nat/Papers/ic-ai-2000.ps))
@@ -33,14 +39,14 @@ Send us a PR to add your algorithm! Our implementations use the hyper-parameter 
 
 ### Available Datasets
 
-The [currently available datasets](./DeconT/preprocessing/) are:
+The [**currently available datasets**](./DeconT/preprocessing/) are:
 
 * CivilComments ([Borkan et al., 2019](https://arxiv.org/abs/1903.04561)) from the [WILDS benchmark](https://arxiv.org/abs/2012.07421)
 * MultiNLI ([Williams et al., 2017](https://arxiv.org/abs/1704.05426))
 * MIMICNotes ([Johnson et al., 2016](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC4878278/)) from the [SubpopBench](https://arxiv.org/abs/2302.12254)
 * AmazonReviews ([Ni et al., 2019](https://aclanthology.org/D19-1018/)) from [Veith et al., 2021](https://arxiv.org/abs/2106.00545)
 * SHAC [(Lybarger et al., 2021](https://www.sciencedirect.com/science/article/pii/S1532046420302598))
-* HateSpeech
+* HateSpeech ([Vidgen et al., 2021](https://aclanthology.org/2021.acl-long.132) & [Gibert et al., 2018](https://arxiv.org/abs/1809.04444)) from [Ding et al., 2023](https://arxiv.org/abs/2312.05435)
 
 
 ## Installation
@@ -49,9 +55,7 @@ The [currently available datasets](./DeconT/preprocessing/) are:
 - Python 3.10 or higher
 - pip (Python package installer)
 
-### Environment Management
-
-We **strongly recommend** using virtual environments to isolate dependencies and avoid conflicts. Choose one of the following options:
+### Options
 
 #### Option 1: uv (**Recommended**)
 uv is a fast Python package installer and resolver written in Rust, developed by Astral. It's 10-100x faster than pip.
@@ -72,7 +76,10 @@ source dedtn-env/bin/activate  # On Linux/Mac
 uv pip install -e .
 ```
 
-#### Option 2: Conda
+<details>
+<summary style="display: list-item; font-size: 1em; font-weight: bold; cursor: pointer; outline: none;">
+    Option 2: conda
+</summary>
 Conda is ideal for managing complex dependencies, especially with CUDA/PyTorch installations. It provides both package and environment management.
 
 ```bash
@@ -83,8 +90,12 @@ conda activate dedtn-tool
 # Install the package in editable mode
 pip install -e .
 ```
+</details>
 
-#### Option 3: venv (Python Built-in)
+<details>
+<summary style="display: list-item; font-size: 1em; font-weight: bold; cursor: pointer; outline: none;">
+    Option 3: venv (Python Built-in)
+</summary>
 venv is Python's built-in virtual environment tool - lightweight and requires no additional installation. Good for standard Python projects.
 
 ```bash
@@ -100,14 +111,15 @@ source dedtn-env/bin/activate
 # Install the package
 pip install -e .
 ```
+</details>
 
-
-**Note:** After activating your chosen environment, you can verify the installation with:
+### Verify Installation
+After activating your chosen environment, you can verify the installation with:
 ```bash
 python -c "import DeconT; print('DeconDTN-Toolkit installed successfully!')"
 ``` 
 
-## Preprocessing
+## Preprocessing (TODO)
 
 Currently for generating different confounding shifts, you can input `shac` or `pitts` as `data_name` in the function, or provide your own dataset to the `base_data` field in the format `(df0, df1)`.
 
@@ -156,7 +168,7 @@ train_df, val_df, test_series = cf_split_fixed_train(
 )
 ```
 
-## Run the model
+## Run the model (TODO)
 
 ```python
 from DeconT.models.statistical.backdoor import BackDoorAdjust
@@ -170,7 +182,7 @@ model = BackDoorAdjust(
 model.train_and_debias(train_df, backdoor=False)
 ```
 
-## Evaluation
+## Evaluation (TODO)
 ```python
 from DeconT.evaluation.shift_eval import ShiftEval
 evaluator = ShiftEval(
