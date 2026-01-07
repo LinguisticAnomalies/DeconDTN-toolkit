@@ -747,9 +747,9 @@ class AbstractCAD(Algorithm):
 
         if self.is_project:
             self.project = nn.Sequential(
-                nn.Linear(feature_dim, feature_dim),
+                nn.Linear(self.featurizer.n_outputs, self.featurizer.n_outputs),
                 nn.ReLU(inplace=True),
-                nn.Linear(feature_dim, 128),
+                nn.Linear(self.featurizer.n_outputs, 128),
             )
             params += list(self.project.parameters())
 
