@@ -15,9 +15,12 @@ def Classifier(in_features, out_features, is_nonlinear=False):
     else:
         return torch.nn.Linear(in_features, out_features)
 
-def Featurizer(model_id, hparams):
+def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
-    return TextEncoder(model_id)
+    if input_shape == 1:
+        return TextEncoder(hparams["model_id"])
+    elif input_shape == 2:
+        return TextEncoder_NLI(hparams["model_id"])
     
 class MLP(nn.Module):
     """Just  an MLP"""
@@ -72,7 +75,25 @@ class TextEncoder(torch.nn.Module):
             # Normalize embeddings
             pooler_output = F.normalize(pooler_output, p=2, dim=1)
             return pooler_output
-    
+
+
+class TextEncoder_NLI(TextEncoder):
+    """TextEncoder for Natural Language Inference"""
+
+    def __init__(self, hparams):
+        super(TextEncoder_NLI, self).__init__(model_id='sentence-transformers/all-MiniLM-L6-v2')
+        self.n_outputs = self.encoder.config.hidden_size * 4
+
+    def forward(self, x):
+        # x = [batch_size, n_text, n_dim ,encoded_input + attention_mask]
+        premise_embedding = super().forward(x[:, 0, :, :])
+        hypothesis_embedding = super().forward(x[:, 1, :, :])
+        difference = premise_embedding - hypothesis_embedding
+        product = premise_embedding * hypothesis_embedding
+        embeddings = torch.cat([premise_embedding, hypothesis_embedding, difference, product], dim=-1)
+        return embeddings
+
+
 class WholeFish(nn.Module):
     def __init__(self, model_id, num_classes, hparams, weights=None):
         super(WholeFish, self).__init__()
