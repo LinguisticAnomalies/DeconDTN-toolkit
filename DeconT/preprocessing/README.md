@@ -173,7 +173,7 @@ print(civilcomments.pz)
 print(civilcomments.data.columns)
 
 # Modify the property of the dataclass
-civilcomments.label_col = 'black'
+civilcomments.attribute_col = 'black'
 print(civilcomments.pz)
 ```
 
