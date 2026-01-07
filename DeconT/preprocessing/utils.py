@@ -696,6 +696,7 @@ def sampling(data: pd.DataFrame,
              attribute_col: str,
              label_col: str,
              id_col: str = None,
+             enable_prioritize_id: bool = False,
              shuffle: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Sample data according to the joint distribution of attributes and labels.
@@ -709,6 +710,7 @@ def sampling(data: pd.DataFrame,
         attribute_col (str): The name of the column containing attribute values
         label_col (str): The name of the column containing label values
         id_col (str, optional): The name of the column containing id values
+        enable_prioritize_id (bool): Whether limit the union size of ID
         shuffle (bool, optional): Whether to shuffle the resulting subset. Defaults to True
 
     Returns:
@@ -731,9 +733,12 @@ def sampling(data: pd.DataFrame,
             logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (
                 sample_size, len(d)))
         else:
-            d_x_y, remain_d_x_y = split(d, sample_size, id_col, prioritize_id)
-            prioritize_id.extend(d_x_y[id_col].to_list())
-            prioritize_id = list(set(prioritize_id))
+            if enable_prioritize_id:
+                d_x_y, remain_d_x_y = split(d, sample_size, id_col, prioritize_id)
+                prioritize_id.extend(d_x_y[id_col].to_list())
+                prioritize_id = list(set(prioritize_id))
+            else:
+                d_x_y, remain_d_x_y = split(d, sample_size, id_col)
         subset.append(d_x_y)
     subset = pd.concat(subset)
     # Shuffle

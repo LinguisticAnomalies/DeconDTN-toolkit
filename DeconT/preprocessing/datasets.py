@@ -251,10 +251,14 @@ class ProvenanceShiftDataset:
 
         # Sampling according to the sample size and the joint distribution
         df = self.data.copy()
+
+        # If shrink_ratio < 1, limit the union size of ids in each subset for sample efficiency
+        enable_prioritize_id = bool(shrink_ratio < 1)
+
         train_df, remain_df = utils.sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
-                                             attribute_col=attribute_col, label_col=label_col, id_col=id_col)
+                                             attribute_col=attribute_col, label_col=label_col, id_col=id_col, enable_prioritize_id=enable_prioritize_id)
         val_df, remain_df = utils.sampling(data=remain_df, n=validation_size, joint_distribution=train_joint_distributions,
-                                           attribute_col=attribute_col, label_col=label_col, id_col=id_col)
+                                           attribute_col=attribute_col, label_col=label_col, id_col=id_col, enable_prioritize_id=enable_prioritize_id)
         # Sampling on the same remain_df
         remain_df['test_id'] = np.arange(len(remain_df), dtype=int)
         test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
