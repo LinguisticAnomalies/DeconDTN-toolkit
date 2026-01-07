@@ -588,7 +588,7 @@ def alpha_to_joint_distribution(alpha: float,
         return NotImplementedError
 
 
-def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prioritize_id: List[int] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Split a DataFrame into training and testing sets.
 
@@ -597,13 +597,14 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> T
     or all in test) to avoid data leakage.
 
     Args:
-        df (pandas.DataFrame): The input DataFrame to split
+        df (pd.DataFrame): The input DataFrame to split
         p (float or int): Proportion of samples to include in training set.
                             If p <= 1, it's treated as a proportion. If p > 1, 
                             it's treated as an absolute number of samples.
         id_col (str, optional): Column name to use for grouping samples.
                                     If provided, all rows with the same ID will
                                     be assigned to the same set.
+        prioritize_id (List[int], optional): The list of the prioritized IDs. Samples with IDs in the list are priorized to be returned in train_df.
 
     Returns:
         tuple:(train_df, test_df) where: 
@@ -634,6 +635,11 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> T
         while trials < max_trials:
             # Shuffle the IDs
             shuffled_ids = id_counts.sample(frac=1).copy()
+
+            if prioritize_id:
+                shuffled_ids = shuffled_ids.sort_values(by=id_col, 
+                        key=lambda x: x.isin(prioritize_id), 
+                        ascending=False)
             
             # Compute cumulative sums
             shuffled_ids['cum_sum'] = shuffled_ids['count'].cumsum()
@@ -709,9 +715,10 @@ def sampling(data: pd.DataFrame,
         Tuple(pd.DataFrame, pd.DataFrame): Subset of the input data following the specified joint distribution and the remain_df containing the disjoint set of the subset
 
     Note:
-        If id_col is provided, ID-awared sampling is conducted and IDs in subset and remain_df are disjoint.
+        If id_col is provided, ID-awared sampling is conducted and IDs in subset and remain_df are disjoint. Use a priortize_id list to maximize the ID overlap across subsets.
     """
     sample_matrix = scale_matrix_to_n(joint_distribution, n)
+    prioritize_id = []
     subset = []
     for index, sample_size in np.ndenumerate(sample_matrix):
         attri, label = index
@@ -724,7 +731,9 @@ def sampling(data: pd.DataFrame,
             logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (
                 sample_size, len(d)))
         else:
-            d_x_y, remain_d_x_y = split(d, sample_size, id_col)
+            d_x_y, remain_d_x_y = split(d, sample_size, id_col, prioritize_id)
+            prioritize_id.extend(d_x_y[id_col].to_list())
+            prioritize_id = list(set(prioritize_id))
         subset.append(d_x_y)
     subset = pd.concat(subset)
     # Shuffle
@@ -859,4 +868,5 @@ def find_maximum_shrinkage_ratio(df: pd.DataFrame,
         else:
             high = mid
 
-    return best_ratio
+    # Safe deduction
+    return best_ratio * 0.99
