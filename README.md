@@ -8,7 +8,9 @@
 DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification. 
 
 ### Features
-If a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. $P(Y \mid \text{source1}) \neq P(Y \mid \text{source2})$). In this situation a model may learn to recognize the data source, and make predictions in accordance with their class distribution, rather than on the basis of relevant features. This scenario, which we refer to as **provenance shift**, was the primary motivating use case for the development of the DeconDTN toolkit, though the same evaluation framework and methods of mitigation can apply to other confounding variables also.
+If a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. 
+$P(Y \mid \text{source1}) \neq P(Y \mid \text{source2})$
+). In this situation a model may learn to recognize the data source, and make predictions in accordance with their class distribution, rather than on the basis of relevant features. This scenario, which we refer to as **provenance shift**, was the primary motivating use case for the development of the DeconDTN toolkit, though the same evaluation framework and methods of mitigation can apply to other confounding variables also.
 - An [**evaluation framework**](./DeconT/evaluation) for assessment of robustness to confounding shifts in which the proportion of positive examples changes with a confounding variable. 
 - A range of [**algorithms**](./DeconT/models) with the potential to mitigate for confounding shift 
 - A range of [**benchmark datasets**](./DeconT/preprocessing) to evaluate performance. 
@@ -210,6 +212,8 @@ This project is built upon
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
 
 ## Key Contributors (listed alphabetically)
+Trevor Cohen
+
 Xiruo Ding
 
 Yongsen Tan
