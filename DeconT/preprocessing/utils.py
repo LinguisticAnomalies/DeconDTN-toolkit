@@ -621,10 +621,8 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> T
     sample_size = int(p * len(df)) if float(p) <= 1 else int(p)
     if id_col is None:
         df = df.sample(frac=1).reset_index(drop=True)
-        df["set"] = "test"
-        df.iloc[:sample_size, df.columns.get_loc("set")] = "train"
-        train_df = df[df["set"] == "train"]
-        test_df = df[df["set"] == "test"]
+        train_df = df.iloc[:sample_size, :]
+        test_df = df.iloc[sample_size:, :]
     else:
         # Group by ID and get sample size per ID
         id_counts = df[id_col].value_counts().reset_index()
@@ -841,7 +839,7 @@ def find_maximum_shrinkage_ratio(df: pd.DataFrame,
     where each subset meets the specified target sizes. 
     Args:
         ratio (float): the scale ratio of the sample size
-        df (pd.DataFrame): The input DataFrame to split
+        df (pd.DataFrame): A pivot DataFrame with counts
         id_col (str): The name of the column containing id values
         count_cols (str): The name of the column containing count values
         target_list1 (List[int]): Target sizes for the first subset

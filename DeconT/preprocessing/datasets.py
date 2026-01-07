@@ -188,7 +188,7 @@ class ProvenanceShiftDataset:
         if alpha_train is None:
             # Use the alpha in the dataset
             alpha_train = self.alpha_binary
-            logger.info("Sampling with the Native Alpha Value %.2f" %
+            logger.info("Sampling the Train and Validation Data with the Native Alpha Value %.2f" %
                         alpha_train)
 
         if alpha_test is None:
@@ -256,8 +256,6 @@ class ProvenanceShiftDataset:
         remain_df['test_id'] = np.arange(len(remain_df), dtype=int)
         test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
                                      attribute_col=attribute_col, label_col=label_col, id_col=id_col)[0] for test_joint_distribution in test_joint_distributions]
-        test_dict = {f"alpha=%.2f" % round(
-            alpha, 2): df for alpha, df in zip(alpha_test, test_split)}
 
         shift_samples_id = []
         for subset in test_split:
