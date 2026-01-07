@@ -25,11 +25,14 @@ ALGORITHMS = [
     "LISA"
 ]
 
+
 def get_algorithm_class(algorithm_name):
     """Return the algorithm class with the given name."""
     if algorithm_name not in globals():
-        raise NotImplementedError("Algorithm not found: {}".format(algorithm_name))
+        raise NotImplementedError(
+            "Algorithm not found: {}".format(algorithm_name))
     return globals()[algorithm_name]
+
 
 class Algorithm(torch.nn.Module):
     """
@@ -38,7 +41,8 @@ class Algorithm(torch.nn.Module):
     - update()
     - predict()
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
         super(Algorithm, self).__init__()
         self.hparams = hparams
 
@@ -55,15 +59,16 @@ class Algorithm(torch.nn.Module):
     def predict(self, x):
         raise NotImplementedError
 
+
 class ERM(Algorithm):
     """
     Empirical Risk Minimization (ERM)
     """
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(ERM, self).__init__(model_id, num_classes, num_domains,
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(ERM, self).__init__(input_shape, num_classes, num_domains,
                                   hparams)
-        self.featurizer = networks.Featurizer(model_id, self.hparams)
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
             num_classes,
@@ -90,33 +95,36 @@ class ERM(Algorithm):
     def predict(self, x):
         return self.network(x)
 
+
 class UpSampling(ERM):
     """Up Sampling"""
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(UpSampling, self).__init__(model_id, num_classes, num_domains,
-                                  hparams)
-        
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(UpSampling, self).__init__(input_shape, num_classes, num_domains,
+                                         hparams)
+
+
 class DownSampling(ERM):
     """Down Sampling"""
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(DownSampling, self).__init__(model_id, num_classes, num_domains,
-                                  hparams)
-    
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(DownSampling, self).__init__(input_shape, num_classes, num_domains,
+                                           hparams)
+
+
 class Fish(Algorithm):
     """
     Implementation of Fish, as seen in Gradient Matching for Domain
     Generalization, Shi et al. 2021.
     """
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(Fish, self).__init__(model_id, num_classes, num_domains,
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(Fish, self).__init__(input_shape, num_classes, num_domains,
                                    hparams)
-        self.model_id = model_id
+        self.input_shape = input_shape
         self.num_classes = num_classes
 
-        self.network = networks.WholeFish(model_id, num_classes, hparams)
+        self.network = networks.WholeFish(input_shape, num_classes, hparams)
         self.optimizer = torch.optim.Adam(
             self.network.parameters(),
             lr=self.hparams["lr"],
@@ -125,8 +133,8 @@ class Fish(Algorithm):
         self.optimizer_inner_state = None
 
     def create_clone(self, device):
-        self.network_inner = networks.WholeFish(self.model_id, self.num_classes, self.hparams,
-                                            weights=self.network.state_dict()).to(device)
+        self.network_inner = networks.WholeFish(self.input_shape, self.num_classes, self.hparams,
+                                                weights=self.network.state_dict()).to(device)
         self.optimizer_inner = torch.optim.Adam(
             self.network_inner.parameters(),
             lr=self.hparams["lr"],
@@ -163,29 +171,30 @@ class Fish(Algorithm):
     def predict(self, x):
         return self.network(x)
 
+
 class AbstractDANN(Algorithm):
     """Domain-Adversarial Neural Networks (abstract class)"""
 
-    def __init__(self, model_id, num_classes, num_domains,
+    def __init__(self, input_shape, num_classes, num_domains,
                  hparams, conditional, class_balance):
 
-        super(AbstractDANN, self).__init__(model_id, num_classes, num_domains,
-                                  hparams)
+        super(AbstractDANN, self).__init__(input_shape, num_classes, num_domains,
+                                           hparams)
 
         self.register_buffer('update_count', torch.tensor([0]))
         self.conditional = conditional
         self.class_balance = class_balance
 
         # Algorithms
-        self.featurizer = networks.Featurizer(model_id, self.hparams)
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
             num_classes,
             self.hparams['nonlinear_classifier'])
         self.discriminator = networks.MLP(self.featurizer.n_outputs,
-            num_domains, self.hparams)
+                                          num_domains, self.hparams)
         self.class_embeddings = nn.Embedding(num_classes,
-            self.featurizer.n_outputs)
+                                             self.featurizer.n_outputs)
 
         # Optimizers
         self.disc_opt = torch.optim.Adam(
@@ -221,7 +230,8 @@ class AbstractDANN(Algorithm):
         if self.class_balance:
             y_counts = F.one_hot(all_y).sum(dim=0)
             weights = 1. / (y_counts[all_y] * y_counts.shape[0]).float()
-            disc_loss = F.cross_entropy(disc_out, disc_labels, reduction='none')
+            disc_loss = F.cross_entropy(
+                disc_out, disc_labels, reduction='none')
             disc_loss = (weights * disc_loss).sum()
         else:
             disc_loss = F.cross_entropy(disc_out, disc_labels)
@@ -253,25 +263,28 @@ class AbstractDANN(Algorithm):
     def predict(self, x):
         return self.classifier(self.featurizer(x))
 
+
 class DANN(AbstractDANN):
     """Unconditional DANN"""
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(DANN, self).__init__(model_id, num_classes, num_domains,
-            hparams, conditional=False, class_balance=False)
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(DANN, self).__init__(input_shape, num_classes, num_domains,
+                                   hparams, conditional=False, class_balance=False)
 
 
 class CDANN(AbstractDANN):
     """Conditional DANN"""
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(CDANN, self).__init__(model_id, num_classes, num_domains,
-            hparams, conditional=True, class_balance=True)
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(CDANN, self).__init__(input_shape, num_classes, num_domains,
+                                    hparams, conditional=True, class_balance=True)
 
 
 class IRM(ERM):
     """Invariant Risk Minimization"""
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(IRM, self).__init__(model_id, num_classes, num_domains,
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(IRM, self).__init__(input_shape, num_classes, num_domains,
                                   hparams)
         self.register_buffer('update_count', torch.tensor([0]))
 
@@ -320,7 +333,8 @@ class IRM(ERM):
 
         self.update_count += 1
         return {'loss': loss.item(), 'nll': nll.item(),
-            'penalty': penalty.item()}
+                'penalty': penalty.item()}
+
 
 class Mixup(ERM):
     """
@@ -328,8 +342,9 @@ class Mixup(ERM):
     https://arxiv.org/pdf/2001.00677.pdf
     https://arxiv.org/pdf/1912.01805.pdf
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(Mixup, self).__init__(model_id, num_classes, num_domains,
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(Mixup, self).__init__(input_shape, num_classes, num_domains,
                                     hparams)
 
     def update(self, minibatches, unlabeled=None):
@@ -344,7 +359,7 @@ class Mixup(ERM):
         for (xi, yi), (xj, yj) in random_pairs_of_minibatches(minibatches):
             lam = np.random.beta(self.hparams["mixup_alpha"],
                                  self.hparams["mixup_alpha"])
-            
+
             x = lam * xi + (1 - lam) * xj
             predictions = self.classifier(x)
 
@@ -365,9 +380,10 @@ class GroupDRO(ERM):
     Robust ERM minimizes the error at the worst minibatch
     Algorithm 1 from [https://arxiv.org/pdf/1911.08731.pdf]
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(GroupDRO, self).__init__(model_id, num_classes, num_domains,
-                                        hparams)
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(GroupDRO, self).__init__(input_shape, num_classes, num_domains,
+                                       hparams)
         self.register_buffer("q", None)
 
     def update(self, minibatches, unlabeled=None):
@@ -392,16 +408,18 @@ class GroupDRO(ERM):
         self.optimizer.step()
 
         return {'loss': loss.item()}
-    
+
+
 class LISA(ERM):
     """
     Improving Out-of-Distribution Robustness via Selective Augmentation [https://arxiv.org/pdf/2201.00299.pdf]
 
     Adopt from [https://github.com/YyzHarry/SubpopBench/tree/main]
     """
-    def __init__(self,  model_id, num_classes, num_domains,  hparams, data_type='text'):
-        super().__init__(model_id, num_classes, num_domains, hparams)
-        self.data_type=data_type
+
+    def __init__(self,  input_shape, num_classes, num_domains,  hparams, data_type='text'):
+        super().__init__(input_shape, num_classes, num_domains, hparams)
+        self.data_type = data_type
         self.num_classes = num_classes
 
     def _to_ohe(self, y):
@@ -432,10 +450,12 @@ class LISA(ERM):
                         continue
 
                     # if there are multiple attributes, choose a random pair
-                    a_i1, a_i2 = unique_a_is[torch.randperm(len(unique_a_is))][:2]
+                    a_i1, a_i2 = unique_a_is[torch.randperm(
+                        len(unique_a_is))][:2]
                     mask2_1 = a_i == a_i1
                     mask2_2 = a_i == a_i2
-                    all_mix_x_i, all_mix_y_i = fn(alpha, x_i[mask2_1], x_i[mask2_2], y_i[mask2_1], y_i[mask2_2])
+                    all_mix_x_i, all_mix_y_i = fn(
+                        alpha, x_i[mask2_1], x_i[mask2_2], y_i[mask2_1], y_i[mask2_2])
                     all_mix_x.append(all_mix_x_i)
                     all_mix_y.append(all_mix_y_i)
 
@@ -453,10 +473,12 @@ class LISA(ERM):
                         continue
 
                     # if there are multiple labels, choose a random pair
-                    y_i1, y_i2 = unique_y_is[torch.randperm(len(unique_y_is))][:2] 
+                    y_i1, y_i2 = unique_y_is[torch.randperm(
+                        len(unique_y_is))][:2]
                     mask2_1 = y_i[:, y_i1].squeeze().bool()
                     mask2_2 = y_i[:, y_i2].squeeze().bool()
-                    all_mix_x_i, all_mix_y_i = fn(alpha, x_i[mask2_1], x_i[mask2_2], y_i[mask2_1], y_i[mask2_2])
+                    all_mix_x_i, all_mix_y_i = fn(
+                        alpha, x_i[mask2_1], x_i[mask2_2], y_i[mask2_1], y_i[mask2_2])
                     all_mix_x.append(all_mix_x_i)
                     all_mix_y.append(all_mix_y_i)
 
@@ -509,8 +531,10 @@ class LISA(ERM):
         l_y = np.tile(l, [1, n_classes])
 
         # mixed_input = l * x + (1 - l) * x2
-        mixed_x = torch.tensor(l_x, dtype=torch.float32).to(x1.device) * x1 + torch.tensor(1-l_x, dtype=torch.float32).to(x2.device) * x2
-        mixed_y = torch.tensor(l_y, dtype=torch.float32).to(y1.device) * y1 + torch.tensor(1-l_y, dtype=torch.float32).to(y2.device) * y2
+        mixed_x = torch.tensor(l_x, dtype=torch.float32).to(
+            x1.device) * x1 + torch.tensor(1-l_x, dtype=torch.float32).to(x2.device) * x2
+        mixed_y = torch.tensor(l_y, dtype=torch.float32).to(
+            y1.device) * y1 + torch.tensor(1-l_y, dtype=torch.float32).to(y2.device) * y2
 
         return mixed_x, mixed_y
 
@@ -524,15 +548,18 @@ class LISA(ERM):
         input = torch.cat([x1, x2])
         target = torch.cat([y1, y2])
 
-        rand_index = torch.cat([torch.arange(len(y2)) + len(y1), torch.arange(len(y1))])
+        rand_index = torch.cat(
+            [torch.arange(len(y2)) + len(y1), torch.arange(len(y1))])
 
         lam = np.random.beta(alpha, alpha)
         target_a = target
         target_b = target[rand_index]
         bbx1, bby1, bbx2, bby2 = self._rand_bbox(input.size(), lam)
-        input[:, :, bbx1:bbx2, bby1:bby2] = input[rand_index, :, bbx1:bbx2, bby1:bby2]
+        input[:, :, bbx1:bbx2, bby1:bby2] = input[rand_index,
+                                                  :, bbx1:bbx2, bby1:bby2]
         # adjust lambda to exactly match pixel ratio
-        lam = 1 - ((bbx2 - bbx1) * (bby2 - bby1) / (input.size()[-1] * input.size()[-2]))
+        lam = 1 - ((bbx2 - bbx1) * (bby2 - bby1) /
+                   (input.size()[-1] * input.size()[-2]))
 
         return input, lam * target_a + (1-lam) * target_b
 
@@ -545,34 +572,39 @@ class LISA(ERM):
         for i, z in enumerate(cnt):
             all_z.extend(i for _ in range(z))
         all_z = torch.tensor(all_z, dtype=torch.long, device=all_y.device)
-        
+
         s = np.random.random() <= self.hparams['LISA_p_sel']
         y_ohe = self._to_ohe(all_y)
 
         if self.data_type == "text":
             feats = self.featurizer(all_x)
-            mixed_feats, mixed_y = self._lisa_mixup_data(s, all_z, feats, y_ohe, self.hparams["LISA_alpha"])
+            mixed_feats, mixed_y = self._lisa_mixup_data(
+                s, all_z, feats, y_ohe, self.hparams["LISA_alpha"])
             predictions = self.classifier(mixed_feats)
         else:
-            mixed_x, mixed_y = self._lisa_mixup_data(s, all_z, all_x, y_ohe, self.hparams["LISA_alpha"])
+            mixed_x, mixed_y = self._lisa_mixup_data(
+                s, all_z, all_x, y_ohe, self.hparams["LISA_alpha"])
             predictions = self.predict(mixed_x)
 
         mixed_y_float = mixed_y.type(torch.FloatTensor)
-        loss = F.cross_entropy(predictions, mixed_y_float.to(predictions.device))
-        
+        loss = F.cross_entropy(
+            predictions, mixed_y_float.to(predictions.device))
+
         self.optimizer.zero_grad()
         loss.backward()
         self.optimizer.step()
         return {'loss': loss.item()}
-    
+
+
 class AbstractMMD(ERM):
     """
     Perform ERM while matching the pair-wise domain feature distributions
     using MMD (abstract class)
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams, gaussian):
-        super(AbstractMMD, self).__init__(model_id, num_classes, num_domains,
-                                  hparams)
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams, gaussian):
+        super(AbstractMMD, self).__init__(input_shape, num_classes, num_domains,
+                                          hparams)
         if gaussian:
             self.kernel_type = "gaussian"
         else:
@@ -648,9 +680,9 @@ class MMD(AbstractMMD):
     MMD using Gaussian kernel
     """
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(MMD, self).__init__(model_id, num_classes,
-                                          num_domains, hparams, gaussian=True)
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(MMD, self).__init__(input_shape, num_classes,
+                                  num_domains, hparams, gaussian=True)
 
 
 class CORAL(AbstractMMD):
@@ -658,9 +690,9 @@ class CORAL(AbstractMMD):
     MMD using mean and covariance difference
     """
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(CORAL, self).__init__(model_id, num_classes,
-                                         num_domains, hparams, gaussian=False)
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(CORAL, self).__init__(input_shape, num_classes,
+                                    num_domains, hparams, gaussian=False)
 
 
 class MTL(Algorithm):
@@ -670,16 +702,16 @@ class MTL(Algorithm):
     (https://arxiv.org/abs/1711.07910)
     """
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(MTL, self).__init__(model_id, num_classes, num_domains,
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(MTL, self).__init__(input_shape, num_classes, num_domains,
                                   hparams)
-        self.featurizer = networks.Featurizer(model_id, self.hparams)
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs * 2,
             num_classes,
             self.hparams['nonlinear_classifier'])
         self.optimizer = torch.optim.Adam(
-            list(self.featurizer.parameters()) +\
+            list(self.featurizer.parameters()) +
             list(self.classifier.parameters()),
             lr=self.hparams["lr"],
             weight_decay=self.hparams['weight_decay']
@@ -707,7 +739,7 @@ class MTL(Algorithm):
 
         if env is not None:
             return_embedding = self.ema * return_embedding +\
-                               (1 - self.ema) * self.embeddings[env]
+                (1 - self.ema) * self.embeddings[env]
 
             self.embeddings[env] = return_embedding.clone().detach()
 
@@ -717,29 +749,35 @@ class MTL(Algorithm):
         features = self.featurizer(x)
         embedding = self.update_embeddings_(features, env).normal_()
         return self.classifier(torch.cat((features, embedding), 1))
-    
+
+
 class AbstractCAD(Algorithm):
     """Contrastive adversarial domain bottleneck (abstract class)
     from Optimal Representations for Covariate Shift <https://arxiv.org/abs/2201.00057>
     """
 
-    def __init__(self, model_id, num_classes, num_domains,
+    def __init__(self, input_shape, num_classes, num_domains,
                  hparams, is_conditional):
-        super(AbstractCAD, self).__init__(model_id, num_classes, num_domains, hparams)
+        super(AbstractCAD, self).__init__(
+            input_shape, num_classes, num_domains, hparams)
 
-        self.featurizer = networks.Featurizer(model_id, self.hparams)
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
             num_classes,
             self.hparams['nonlinear_classifier'])
-        params = list(self.featurizer.parameters()) + list(self.classifier.parameters())
+        params = list(self.featurizer.parameters()) + \
+            list(self.classifier.parameters())
 
         # parameters for domain bottleneck loss
-        self.is_conditional = is_conditional  # whether to use bottleneck conditioned on the label
+        # whether to use bottleneck conditioned on the label
+        self.is_conditional = is_conditional
         self.base_temperature = 0.07
         self.temperature = hparams['temperature']
-        self.is_project = hparams['is_project']  # whether apply projection head
-        self.is_normalized = hparams['is_normalized'] # whether apply normalization to representation when computing loss
+        # whether apply projection head
+        self.is_project = hparams['is_project']
+        # whether apply normalization to representation when computing loss
+        self.is_normalized = hparams['is_normalized']
 
         # whether flip maximize log(p) (False) to minimize -log(1-p) (True) for the bottleneck loss
         # the two versions have the same optima, but we find the latter is more stable
@@ -747,7 +785,8 @@ class AbstractCAD(Algorithm):
 
         if self.is_project:
             self.project = nn.Sequential(
-                nn.Linear(self.featurizer.n_outputs, self.featurizer.n_outputs),
+                nn.Linear(self.featurizer.n_outputs,
+                          self.featurizer.n_outputs),
                 nn.ReLU(inplace=True),
                 nn.Linear(self.featurizer.n_outputs, 128),
             )
@@ -773,11 +812,14 @@ class AbstractCAD(Algorithm):
         dom_labels = dom_labels.contiguous().view(-1, 1)
         mask_y = torch.eq(y, y.T).to(device)
         mask_d = (torch.eq(dom_labels, dom_labels.T)).to(device)
-        mask_drop = ~torch.eye(batch_size).bool().to(device)  # drop the "current"/"self" example
+        mask_drop = ~torch.eye(batch_size).bool().to(
+            device)  # drop the "current"/"self" example
         mask_y &= mask_drop
-        mask_y_n_d = mask_y & (~mask_d)  # contain the same label but from different domains
+        # contain the same label but from different domains
+        mask_y_n_d = mask_y & (~mask_d)
         mask_y_d = mask_y & mask_d  # contain the same label and the same domain
-        mask_y, mask_drop, mask_y_n_d, mask_y_d = mask_y.float(), mask_drop.float(), mask_y_n_d.float(), mask_y_d.float()
+        mask_y, mask_drop, mask_y_n_d, mask_y_d = mask_y.float(
+        ), mask_drop.float(), mask_y_n_d.float(), mask_y_d.float()
 
         # compute logits
         if self.is_project:
@@ -793,7 +835,8 @@ class AbstractCAD(Algorithm):
 
         if not self.is_conditional:
             # unconditional CAD loss
-            denominator = torch.logsumexp(logits + mask_drop.log(), dim=1, keepdim=True)
+            denominator = torch.logsumexp(
+                logits + mask_drop.log(), dim=1, keepdim=True)
             log_prob = logits - denominator
 
             mask_valid = (mask_y.sum(1) > 0)
@@ -819,7 +862,8 @@ class AbstractCAD(Algorithm):
             logits = logits[mask_valid]
 
             # compute log_prob_y with the same label
-            denominator = torch.logsumexp(logits + mask_y.log(), dim=1, keepdim=True)
+            denominator = torch.logsumexp(
+                logits + mask_y.log(), dim=1, keepdim=True)
             log_prob_y = logits - denominator
 
             if self.is_flipped:  # maximize log prob of samples from different domains and with same label
@@ -832,7 +876,8 @@ class AbstractCAD(Algorithm):
         def finite_mean(x):
             # only 1D for now
             num_finite = (torch.isfinite(x).float()).sum()
-            mean = torch.where(torch.isfinite(x), x, torch.tensor(0.0).to(x)).sum()
+            mean = torch.where(torch.isfinite(
+                x), x, torch.tensor(0.0).to(x)).sum()
             if num_finite != 0:
                 mean = mean / num_finite
             else:
@@ -874,8 +919,9 @@ class CAD(AbstractCAD):
        - Require access to domain labels but not task labels
        """
 
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(CAD, self).__init__(model_id, num_classes, num_domains, hparams, is_conditional=False)
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(CAD, self).__init__(input_shape, num_classes,
+                                  num_domains, hparams, is_conditional=False)
 
 
 class CondCAD(AbstractCAD):
@@ -885,20 +931,26 @@ class CondCAD(AbstractCAD):
     - Minimize I(D;Z|Y)
     - Require access to both domain labels and task labels
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(CondCAD, self).__init__(model_id, num_classes, num_domains, hparams, is_conditional=True)
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(CondCAD, self).__init__(input_shape, num_classes,
+                                      num_domains, hparams, is_conditional=True)
+
 
 class JTT(Algorithm):
     """
     Just-train-twice (JTT) [https://arxiv.org/pdf/2107.09044.pdf]
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(JTT, self).__init__(model_id, num_classes, num_domains, hparams)
-        self.switch_step = int(hparams["first_stage_step_frac"] * hparams['steps'])
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(JTT, self).__init__(input_shape,
+                                  num_classes, num_domains, hparams)
+        self.switch_step = int(
+            hparams["first_stage_step_frac"] * hparams['steps'])
         self.step = 0
-        self.stage1_model = ERM(model_id, num_classes, num_domains, hparams)
-        self.stage2_model = ERM(model_id, num_classes, num_domains, hparams)
-    
+        self.stage1_model = ERM(input_shape, num_classes, num_domains, hparams)
+        self.stage2_model = ERM(input_shape, num_classes, num_domains, hparams)
+
     def update(self, minibatches):
         all_x = torch.cat([x for x, y in minibatches])
         all_y = torch.cat([y for x, y in minibatches])
@@ -912,10 +964,13 @@ class JTT(Algorithm):
                 self.stage1_model.eval()
                 predictions = self.stage1_model.predict(all_x)
             if predictions.squeeze().ndim == 1:
-                wrong_predictions = (predictions > 0).detach().ne(all_y).float()
+                wrong_predictions = (
+                    predictions > 0).detach().ne(all_y).float()
             else:
-                wrong_predictions = predictions.argmax(1).detach().ne(all_y).float()
-            weights = torch.ones(wrong_predictions.shape).to(all_x.device).float()
+                wrong_predictions = predictions.argmax(
+                    1).detach().ne(all_y).float()
+            weights = torch.ones(wrong_predictions.shape).to(
+                all_x.device).float()
             weights[wrong_predictions == 1] = self.hparams["jtt_lambda"]
             loss = (F.cross_entropy(self.predict(all_x), all_y) * weights).mean()
             self.stage2_model.optimizer.zero_grad()
@@ -924,7 +979,7 @@ class JTT(Algorithm):
         self.step += 1
 
         return {'loss': loss.item()}
-    
+
     def predict(self, x):
         if self.step - 1 < self.switch_step:
             return self.stage1_model.predict(x)
@@ -937,9 +992,12 @@ class DFR(ERM):
     Classifier re-training with sub-sampled, group-balanced, held-out(validation) data and l1 regularization.
     https://openreview.net/pdf?id=Zb6c8A-Fghk
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(DFR, self).__init__(model_id, num_classes, num_domains, hparams)
-        self.switch_step = int(hparams["first_stage_step_frac"] * hparams['steps'])
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(DFR, self).__init__(input_shape,
+                                  num_classes, num_domains, hparams)
+        self.switch_step = int(
+            hparams["first_stage_step_frac"] * hparams['steps'])
         self.step = 0
 
     def update(self, minibatches):
@@ -959,12 +1017,13 @@ class DFR(ERM):
                 self.optimizer = torch.optim.Adam(
                     self.network.parameters(),
                     lr=self.hparams["lr"],
-                weight_decay=self.hparams['weight_decay'])
-            
+                    weight_decay=self.hparams['weight_decay'])
+
             # train on balaced subset
             all_x = torch.cat([x for x, y in minibatches[num_env:]])
             all_y = torch.cat([y for x, y in minibatches[num_env:]])
-            penalty = self.hparams['dfr_reg'] * torch.norm(self.classifier.weight, 1)
+            penalty = self.hparams['dfr_reg'] * \
+                torch.norm(self.classifier.weight, 1)
             loss = F.cross_entropy(self.predict(all_x), all_y) + penalty
         self.optimizer.zero_grad()
         loss.backward()
@@ -972,24 +1031,27 @@ class DFR(ERM):
         self.step += 1
 
         return {'loss': loss.item(), 'penalty': penalty.item()}
-    
+
 
 class LfF(Algorithm):
     """
     Learning from Failure (LfF) [https://arxiv.org/pdf/2007.02561.pdf]
     """
-    def __init__(self, model_id, num_classes, num_domains, hparams):
-        super(LfF, self).__init__(model_id, num_classes, num_domains, hparams)
 
-        self.pred_model = ERM(model_id, num_classes, num_domains, hparams)        
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(LfF, self).__init__(input_shape,
+                                  num_classes, num_domains, hparams)
 
-        self.biased_featurizer = networks.Featurizer(model_id, hparams)
+        self.pred_model = ERM(input_shape, num_classes, num_domains, hparams)
+
+        self.biased_featurizer = networks.Featurizer(input_shape, hparams)
         self.biased_classifier = networks.Classifier(
             self.biased_featurizer.n_outputs,
             num_classes,
             self.hparams['nonlinear_classifier']
         )
-        self.biased_network = nn.Sequential(self.biased_featurizer, self.biased_classifier)
+        self.biased_network = nn.Sequential(
+            self.biased_featurizer, self.biased_classifier)
         self.biased_network.zero_grad()
         self.optimizer_b = torch.optim.Adam(
             self.biased_network.parameters(),
@@ -1002,13 +1064,14 @@ class LfF(Algorithm):
     def GCE(self, logits, targets):
         p = F.softmax(logits, dim=1)
         Yg = torch.gather(p, 1, torch.unsqueeze(targets, 1))
-        loss = F.cross_entropy(logits, targets, reduction='none') * (Yg.squeeze().detach()**self.q)*self.q
+        loss = F.cross_entropy(logits, targets, reduction='none') * \
+            (Yg.squeeze().detach()**self.q)*self.q
         return loss
 
     def update(self, minibatches):
         all_x = torch.cat([x for x, y in minibatches])
         all_y = torch.cat([y for x, y in minibatches])
-        pred_logits = self.pred_model.predict(all_x) 
+        pred_logits = self.pred_model.predict(all_x)
         biased_logits = self.biased_network(all_x)
         loss_gce = self.GCE(biased_logits, all_y)
         ce_b = F.cross_entropy(biased_logits, all_y, reduction='none')

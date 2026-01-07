@@ -32,7 +32,7 @@ class TrainConfig(dict):
             "holdout_fraction": 0.2,
             "skip_model_save": False,
             "save_model_every_checkpoint": False,
-            "model_selction": "IIDMicroAccuracy",
+            "model_selection": "IIDMicroAccuracy",
             "algorithm_dict": None,
             "batch_size": 64,
             "hparams": None,
@@ -42,6 +42,17 @@ class TrainConfig(dict):
         # Merge user-provided values
         defaults.update(kwargs)
         super().__init__(defaults)
+        
+    @property
+    def input_shape(self):
+        # no. input sentences
+        if isinstance(self.text_col, str):
+            input_shape = 1
+        elif isinstance(self.text_col, List):
+            input_shape = len(self.text_col)
+        else:
+            raise NotImplementedError
+        return input_shape
 
     def __getattr__(self, key):
         try:
@@ -50,26 +61,32 @@ class TrainConfig(dict):
             raise AttributeError(f"'TrainConfig' object has no attribute '{key}'")
 
     def __setattr__(self, key, value):
-        self[key] = value
+        # Check if the key is already a property or a real class attribute
+        if key in self.__class__.__dict__ or key in self.__dict__:
+            super().__setattr__(key, value)
+        else:
+            self[key] = value
 
     def __repr__(self):
         return f"TrainConfig({super().__repr__()})"
+
 
 class Trainer():
     def __init__(self, config: TrainConfig = None):
         args = TrainConfig()
         if config is not None:
             args.update(config)
-            os.makedirs(args.output_dir, exist_ok=True)
-            sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
-            sys.stderr = misc.Tee(os.path.join(args.output_dir, 'err.txt'))
+        
+        os.makedirs(args.output_dir, exist_ok=True)
+        sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
+        sys.stderr = misc.Tee(os.path.join(args.output_dir, 'err.txt'))
 
-            print("Environment:")
-            print("\tPython: {}".format(sys.version.split(" ")[0]))
-            print("\tPyTorch: {}".format(torch.__version__))
-            print("\tCUDA: {}".format(torch.version.cuda))
-            print("\tCUDNN: {}".format(torch.backends.cudnn.version()))
-            print("\tNumPy: {}".format(np.__version__))
+        print("Environment:")
+        print("\tPython: {}".format(sys.version.split(" ")[0]))
+        print("\tPyTorch: {}".format(torch.__version__))
+        print("\tCUDA: {}".format(torch.version.cuda))
+        print("\tCUDNN: {}".format(torch.backends.cudnn.version()))
+        print("\tNumPy: {}".format(np.__version__))
 
         print('Args:')
         for k, v in sorted(args.items()):
@@ -156,7 +173,7 @@ class Trainer():
             for name in val_domain_names]
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-        algorithm = algorithm_class(args.model_id, args.num_classes, args.num_domain, hparams)
+        algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
 
         if args.algorithm_dict is not None:
             algorithm.load_state_dict(torch.load(args.algorithm_dict))
@@ -228,11 +245,11 @@ class Trainer():
                 # Model Selection
                 # Exclude metrics of balanced subse. Use native training set.
                 # In domain validation micro-average accuracy
-                if args.model_selction == "IIDMicroAccuracy":
+                if args.model_selection == "IIDMicroAccuracy":
                     pattern = re.compile(r'^(?=.*out_acc)(?!.*_b_).*$')
                     val_metrics = np.mean([v for k, v in results.items() if pattern.match(k)])
                 # In domain validation worst accuracy
-                elif args.model_selction == "IIDWorstAccuracy":
+                elif args.model_selection == "IIDWorstAccuracy":
                     pattern = re.compile(r'^(?=.*out_acc)(?!.*_b_).*$')
                     val_metrics = np.min([v for k, v in results.items() if pattern.match(k)])
                 else:
@@ -253,7 +270,7 @@ class Trainer():
 
 
         save_checkpoint(args.algorithm + '_checkpoint_last.pkl')
-        print("Selection Criteria: " + args.model_selction)
+        print("Selection Criteria: " + args.model_selection)
         print("Optimal Step: " + str(step_optimal))
     
     def predict_proba(self, test_df):
@@ -266,7 +283,7 @@ class Trainer():
             device = "cpu"
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-        algorithm = algorithm_class(args.model_id, args.num_classes, args.num_domain, hparams)
+        algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
         model_dict = torch.load(os.path.join(args.output_dir, args.algorithm + '_checkpoint_optimal.pkl'))
 
         state_dict = {}
