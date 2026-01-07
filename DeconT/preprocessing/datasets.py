@@ -218,9 +218,11 @@ class ProvenanceShiftDataset:
             minimal_required_samples_test, axis=0)
         # [n_attribute, n_label]
         minimal_required_samples_train = np.ceil(
-            (train_size + validation_size) * train_joint_distributions)
+            train_size * train_joint_distributions)
+        minimal_required_samples_val = np.ceil(
+            validation_size * train_joint_distributions)
         minimal_required_samples = minimal_required_samples_train + \
-            minimal_required_samples_test
+            + minimal_required_samples_val + minimal_required_samples_test
 
         # bound at the minimal shrink ratio
         shrink_ratio = np.min(self.attribute_label_cnt /
@@ -230,9 +232,10 @@ class ProvenanceShiftDataset:
         # A NP-hard problem
         if id_col:
             pivot_df, count_cols = utils.create_id_grouped_count_matrix(
-                self.data, id_col, attribute_col, label_col)
+                df=self.data, id_col=id_col, attr_col=attribute_col, label_col=label_col)
+            targets = np.array([minimal_required_samples_train, minimal_required_samples_val, minimal_required_samples_test], dtype=int).reshape(3, -1)
             shrink_ratio = utils.find_maximum_shrinkage_ratio(
-                pivot_df, id_col, count_cols, minimal_required_samples_train, minimal_required_samples_test, upBound=shrink_ratio, precision=1/len(self.data))
+                pivot_df, id_col, count_cols, targets, upBound=shrink_ratio, precision=0.1/len(self.data))
 
         if shrink_ratio < 1:
             # proportionally shrink the sample size

@@ -780,7 +780,7 @@ def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str,
     return pivot_df[[id_col] + all_perms], all_perms
 
 
-def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols: List[str], target1: List[int], target2: List[int]) -> bool:
+def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols: List[str], targets: List[List[int]]) -> bool:
     '''
     Check whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
 
@@ -789,48 +789,45 @@ def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols
         df (pd.DataFrame): The input DataFrame to split
         id_col (str): The name of the column containing id values
         count_cols (str): The name of the column containing count values
-        target1 (List[int]): Target sizes for the first subset
-        target2 (List[int]): Target sizes for the second subset
+        targets (List[List[int]]): Target sizes for subsets (n_subsets, n_attribute * n_labels)
     Returns
         bool: Whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
     '''
 
     assert len(df[id_col].unique()) == len(df)
 
-    target1 = ratio * target1
-    target2 = ratio * target2
+    targets = ratio * targets
 
     # Compute cumulative sums for all value columns
     cum_sums = df[count_cols].cumsum()
 
-    # Find the transition point for target 1
-    # Check where ALL columns in a row have reached or exceeded their target1 values
-    target1_reached_mask = (cum_sums >= target1).all(axis=1)
+    if len(targets) > 1:
+        for target in targets[:-1]:
+            # Find the transition point for target i
+            # Check where ALL columns in a row have reached or exceeded their target1 values
+            target_reached_mask = (cum_sums >= target).all(axis=1)
 
-    if not target1_reached_mask.any():
-        return False  # Target 1 was never fully met
+            if not target_reached_mask.any():
+                return False  # Target i was never fully met
 
-    # Get the index of the first row that satisfies Target 1
-    idx_target1_end = target1_reached_mask.idxmax()
+            # Get the index of the first row that satisfies Target i
+            idx_target_end = target_reached_mask.idxmax()
 
-    # Get the cumulative totals at the exact moment Target 1 was completed
-    totals_at_s1 = cum_sums.loc[idx_target1_end]
+            # Get the cumulative totals at the exact moment Target i was completed
+            totals = cum_sums.loc[idx_target_end]
 
-    # Calculate Target 2 values by subtracting Target 1's closing totals
-    # from the remaining rows in the cumulative sum
-    cum_sums_target2 = cum_sums.loc[idx_target1_end:] - totals_at_s1
+            # Calculate Target i+1 values by subtracting Target i's closing totals
+            # from the remaining rows in the cumulative sum
+            cum_sums = cum_sums.loc[idx_target_end:] - totals
 
-    # Find the transition point for Target 2
-    target2_reached_mask = (cum_sums_target2 >= target2).all(axis=1)
-
-    return target2_reached_mask.any()
+    target_reached_mask = (cum_sums >= targets[-1]).all(axis=1)
+    return target_reached_mask.any()
 
 
 def find_maximum_shrinkage_ratio(df: pd.DataFrame,
                                  id_col: str,
                                  value_cols: List[str],
-                                 target_list1: List[int],
-                                 target_list2: List[int],
+                                 targets: List[List[int]],
                                  precision=0.01,
                                  upBound=1
                                  ) -> float:
@@ -842,16 +839,12 @@ def find_maximum_shrinkage_ratio(df: pd.DataFrame,
         df (pd.DataFrame): A pivot DataFrame with counts
         id_col (str): The name of the column containing id values
         count_cols (str): The name of the column containing count values
-        target_list1 (List[int]): Target sizes for the first subset
-        target_list2 (List[int]): Target sizes for the second subset                     
+        targets (List[List[int]]): Target sizes for subsets (n_subsets, n_attribute * n_labels)                    
         precision (float, optional): The precision threshold for the binary search (default: 0.01)
         upBound (float, optional): The upper bound for the binary search (default: 1)
     Returns:
         float: The maximum feasible shrinkage ratio that allows for a valid ID-independent split
     '''
-
-    target_list1 = np.array(target_list1, dtype=int).ravel()
-    target_list2 = np.array(target_list2, dtype=int).ravel()
 
     low = 0
     high = upBound
@@ -860,7 +853,7 @@ def find_maximum_shrinkage_ratio(df: pd.DataFrame,
     # Binary search for the maximum ratio
     while (high - low) > precision:
         mid = (low + high) / 2
-        if is_id_split_feasible(mid, df, id_col, value_cols, target_list1, target_list2):
+        if is_id_split_feasible(mid, df, id_col, value_cols, targets):
             best_ratio = mid
             low = mid
         else:
