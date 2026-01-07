@@ -635,34 +635,37 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> T
         # Try max_trials times to get a subset with an exact len = sample_size
         while trials < max_trials:
             # Shuffle the IDs
-            shuffled_ids = id_counts.sample(frac=1)
+            shuffled_ids = id_counts.sample(frac=1).copy()
+            
+            # Compute cumulative sums
+            shuffled_ids['cum_sum'] = shuffled_ids['count'].cumsum()
+            train_count = shuffled_ids[shuffled_ids['cum_sum'] < sample_size]
 
-            # Assign IDs to train until total samples is reached
-            train_ids = []
-            cumulative = 0
+            cumulative = train_count['cum_sum'].max()
+            train_ids = train_count[id_col].to_list()
 
-            last_id = None
-            for _, row in shuffled_ids.iterrows():
-                if cumulative + row['count'] <= sample_size:
-                    train_ids.append(row[id_col])
-                    cumulative += row['count']
-                else:
-                    # Try discarding the least samples
-                    remain_ids = shuffled_ids[~shuffled_ids[id_col].isin(
-                        train_ids)].copy()
-                    # Get the difference between id count and sample_size - cumulative
-                    remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - \
-                        (sample_size - cumulative)
-                    # Get the one closest to 0
-                    remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(
-                        by='diff_to_the_last', ascending=True)
+            # Try discarding the least samples
+            remain_ids = shuffled_ids[~shuffled_ids[id_col].isin(
+                train_ids)].copy()
+            # Get the difference between id count and sample_size - cumulative
+            remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - \
+                (sample_size - cumulative)
+            # Get the one closest to 0
+            remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(
+                by='diff_to_the_last', ascending=True)
+            
+            if remain_ids.empty:
+                # This means all IDs are already in train_ids
+                # or no ID satisfies the count >= gap condition.
+                trials += 1
+                continue
 
-                    last_id = remain_ids.iloc[0,
-                                              remain_ids.columns.get_loc(id_col)]
-                    diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc(
-                        "diff_to_the_last")]
-                    train_ids.append(last_id)
-                    break
+            last_id = remain_ids.iloc[0,
+                                        remain_ids.columns.get_loc(id_col)]
+            diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc(
+                "diff_to_the_last")]
+            train_ids.append(last_id)
+
             if diff_to_the_last != 0:
                 trials += 1
             else:
@@ -670,15 +673,12 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None) -> T
 
         # Split and prune the DataFrame
         train_df = df[df[id_col].isin(train_ids)].copy()
-        excessive_samples = train_df[train_df[id_col]
-                                     == last_id].iloc[sample_size - cumulative:, :]
-        if len(excessive_samples) > 0:
-            logger.info(f"Discarding %d Samples in ID-Awared Splitting" %
-                        (len(excessive_samples)))
-            train_df = pd.concat([train_df, excessive_samples]
-                                 ).drop_duplicates(keep=False)
-        test_df = df[~df[id_col].isin(train_ids)].copy()
-
+        if diff_to_the_last > 0:
+            last_id_indices = train_df[train_df[id_col] == last_id].index
+            drop_indices = last_id_indices[:int(diff_to_the_last)]
+            train_df = train_df.drop(drop_indices)
+            logger.info(f"Discarding {len(drop_indices)} samples from ID {last_id}")
+        test_df = df[~df[id_col].isin(train_df[id_col])].copy()
         # Sanity Check
         assert not train_df[id_col].isin(test_df[id_col]).any()
         assert len(train_df) == sample_size
