@@ -111,7 +111,7 @@ print(amazon_reviews.pz)
 The full property list can be found at 
 
 ### Split a Dataframe w/o Sampling Parameters
-Split a dataset with specific sample sizes. A greedy sampling strategy will be applied to preserve the proportion of train-val-test size if the sum of sample sizes exceed the length of the dataframe.
+Split a dataset with specific size. A constraint will be applied to preserve the proportion of train-val-test size if the requested train+val+test split exceeds the length of the dataframe. However, sampling to adjust $P(Y|Z)$ (where $Z$ represents a confounding variable) will **not** be performed. 
 ```python
 # A greedy sampling strategy while preserving the proportion of train-val-test size
 train_df, val_df, test_df= amazon_reviews.alpha_split(
