@@ -5,12 +5,14 @@ from torch.utils.data import DataLoader
 import time
 import collections
 from dataclasses import dataclass, field
+import pandas as pd
 from typing import List, Optional
 import random
 import numpy as np
 import sys
 import re
 from DeconT.models.domainbed import algorithms, misc, hparams_registry, dataset
+import wandb
 
 
 class TrainConfig(dict):
@@ -38,6 +40,7 @@ class TrainConfig(dict):
             "hparams": None,
             "hparams_seed": 0,
             "num_workers": 8,
+            "wandb": False
         }
         # Merge user-provided values
         defaults.update(kwargs)
@@ -102,9 +105,15 @@ class Trainer():
         self.args = args
         self.hparams = hparams
 
-    def train_and_debias(self, train_df, val_df):
+    def train_and_debias(self, train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.DataFrame = None, test_ids: List = None):
         args = self.args
         hparams = self.hparams
+
+        if args.wandb:
+            run = wandb.init(
+                name=args.algorithm + '_' + args.dataset+ '_' + args.hparams_seed,
+                config=args
+            )
 
         random.seed(args.seed)
         np.random.seed(args.seed)
@@ -118,7 +127,6 @@ class Trainer():
             device = "cpu"
         in_splits = []
         out_splits = []
-        uda_splits = []
 
         # Params passing for two stage methods
         if args.algorithm in ["JTT", "DFR"]:
@@ -135,8 +143,6 @@ class Trainer():
             # Concat balaced subsets to the df as envs in the 2nd stage
             train_df = dataset.concat_balanced_subset(train_df, args.domain_col, args.label_col)
             val_df = dataset.concat_balanced_subset(val_df, args.domain_col, args.label_col)
-
-
         
         train_domain_names = sorted(train_df[args.domain_col].unique(), key=misc.sort_key)
         val_domain_names = sorted(val_df[args.domain_col].unique(), key=misc.sort_key)
@@ -171,6 +177,17 @@ class Trainer():
             for name in train_domain_names]
         eval_loader_names += ['env_' + str(name)+ '_out'
             for name in val_domain_names]
+        
+        if test_df is not None:
+            test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
+            # A dataloader without shuffle
+            test_loader = DataLoader(
+                dataset=test_dataset,
+                batch_size=hparams['batch_size'],
+                num_workers=args.num_workers,
+                shuffle=False)
+        else:
+            test_loader = None
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
         algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
@@ -241,6 +258,22 @@ class Trainer():
                 results.update({
                     'args': args
                 })
+
+                if test_loader:
+                    logits, labels = misc.get_prediction_mapping(algorithm, test_loader, device)
+                    test_env_id = 0
+                    for sample_id in test_ids:
+                        acc, f1, ece, auprc = misc.evaluate_tokenization(sample_id, device, logits, labels, args.num_classes)
+                        results[f'test_{test_env_id}'+'_f1'] = f1
+                        results[f'test_{test_env_id}'+'_ece'] = ece
+                        results[f'test_{test_env_id}'+'_acc'] = acc
+                        results[f'test_{test_env_id}'+'_auprc'] = auprc
+                        test_env_id += 1
+                if args.wandb:
+                    wandb_results = results
+                    wandb_results.pop("args")
+                    wandb_results.pop("hparams")
+                    run.log(results, step=step)
 
                 # Model Selection
                 # Exclude metrics of balanced subse. Use native training set.

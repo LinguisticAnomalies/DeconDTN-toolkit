@@ -48,7 +48,7 @@ def main(args):
         hparams["model_id"] = args.model_id
         config['hparams'] = hparams
         model = Trainer(config=config)
-        model.train_and_debias(train_df, val_df)
+        model.train_and_debias(train_df, val_df, test_df, test_ids)
 
     evaluator = ShiftEval(
         model=model,
