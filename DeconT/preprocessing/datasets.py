@@ -270,14 +270,15 @@ class ProvenanceShiftDataset:
         remain_df['test_id'] = np.arange(len(remain_df), dtype=int)
         test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
                                      attribute_col=attribute_col, label_col=label_col, id_col=id_col)[0] for test_joint_distribution in test_joint_distributions]
-
+        
+        test_df = pd.concat(test_split).drop_duplicates()
+        id_to_iloc = pd.Series(np.arange(len(test_df)), index=test_df['test_id'])
         shift_samples_id = []
         for subset in test_split:
-            ids = subset['test_id'].to_numpy(dtype=int)
-            shift_samples_id.append(ids)
+            iloc_ids = id_to_iloc.loc[subset['test_id']].to_numpy(dtype=int)
+            shift_samples_id.append(iloc_ids)
         self.shift_samples_id = shift_samples_id
-        test_df = pd.concat(test_split).drop_duplicates()
-        test_df = test_df.set_index(['test_id']).copy()
+        test_df = test_df.reset_index(drop=True).copy()
 
         # Sanity check
         if id_col is not None:
