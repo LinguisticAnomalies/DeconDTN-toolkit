@@ -260,7 +260,7 @@ class ProvenanceShiftDataset:
         df = self.data.copy()
 
         # If shrink_ratio < 1, limit the union size of ids in each subset for sample efficiency
-        enable_prioritize_id = bool(shrink_ratio < 1)
+        enable_prioritize_id = bool(shrink_ratio < 1) and id_col
 
         train_df, remain_df = utils.sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
                                              attribute_col=attribute_col, label_col=label_col, id_col=id_col, enable_prioritize_id=enable_prioritize_id)
