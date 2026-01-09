@@ -17,7 +17,6 @@ import pandas as pd
 from typing import Dict, Optional, Tuple, List
 import torch
 from tqdm import trange
-from DeconT.preprocessing.data_generator import DataConfig
 from DeconT.models.filters.utils import (
     track_layers, 
     cal_conditional_prob, 
@@ -121,24 +120,6 @@ class DualFilter:
     def _define_tracked_layers(self) -> List[str]:
         """Define layers to track during training"""
         return track_layers(n = -1, emb=True, classifier = False)
-
-    def _get_config(self, train_data: pd.DataFrame, test_data: pd.DataFrame) -> None:
-        """get config from data"""
-        # generate configurations for the data
-        pz1_train = cal_conditional_prob(train_data, 1)
-        pz0_train = cal_conditional_prob(train_data, 0)
-        pz1_test = cal_conditional_prob(test_data, 1)
-        pz0_test = cal_conditional_prob(test_data, 0)
-        mix_probs_z1 = train_data["confounder"].mean()
-
-        self.config = DataConfig(
-            p_pos_train_z0=pz0_train,
-            p_pos_train_z1=pz1_train,
-            alpha_test=pz1_test / pz0_test,
-            mix_probs_z1=mix_probs_z1,
-            test_size=len(test_data),
-        )
-
 
     def _prepare_data(self, data: pd.DataFrame, target_col: str, shuffle: bool = True) -> Tuple[DataLoader, DataLoader]:
         """Tokenize and prepare datasets"""
