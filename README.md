@@ -4,6 +4,9 @@
 </div>
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+![PyPI - Python Version](https://img.shields.io/pypi/pyversions/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Ftest.pypi.org)
+![PyPI - Version](https://img.shields.io/pypi/v/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Ftest.pypi.org)
+
 
 DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification. 
 
@@ -54,7 +57,7 @@ The [**currently available datasets**](./DeconT/preprocessing/) are:
 ## Installation
 
 ### Prerequisites
-- Python 3.10 or higher
+- Python 3.9 or higher
 - pip (Python package installer)
 
 ### Options
