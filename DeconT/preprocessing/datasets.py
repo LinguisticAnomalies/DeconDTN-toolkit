@@ -15,12 +15,12 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 DATASETS = [
-    "SHAC"
-    "HateSpeech"
-    "Amazon_Reviews_2018"
-    "CivilComments"
-    "MultiNLI"
-    "MIMIC_III_SubpopBench"
+    "SHAC",
+    "HateSpeech",
+    "Amazon_Reviews_2018",
+    "CivilComments",
+    "MultiNLI",
+    "MIMIC_III_SubpopBench",
 ]
 
 
