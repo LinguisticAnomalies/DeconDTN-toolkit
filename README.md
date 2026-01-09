@@ -44,7 +44,7 @@ Send us a PR to add your algorithm! Our implementations use the hyper-parameter 
 
 ### Available Datasets
 
-The [**currently available datasets**](./DeconT/preprocessing/) are:
+The [**currently available datasets**](./DeconT/data/) are:
 
 * CivilComments ([Borkan et al., 2019](https://arxiv.org/abs/1903.04561)) from the [WILDS benchmark](https://arxiv.org/abs/2012.07421)
 * MultiNLI ([Williams et al., 2017](https://arxiv.org/abs/1704.05426))
@@ -198,6 +198,11 @@ evaluator = ShiftEval(
 
 print(evaluator.eval(test_series, output_figs=True))
 
+```
+
+## Unittest
+```bash
+python -m unittest discover
 ```
 
 ## Benchmark various methods
