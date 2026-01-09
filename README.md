@@ -121,7 +121,7 @@ pip install -e .
 ### Verify Installation
 After activating your chosen environment, you can verify the installation with:
 ```bash
-python -c "import DeconT; print('DeconDTN-Toolkit installed successfully!')"
+python -c "import DeconT; print('DeconDTN-Toolkit installed successfully')"
 ``` 
 
 ## Preprocessing (TODO)
