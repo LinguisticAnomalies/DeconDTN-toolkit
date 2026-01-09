@@ -1,7 +1,6 @@
 import numpy as np
 import pandas as pd
 from typing import Union, List, Tuple, Optional
-from DeconT.preprocessing.process_data import load_SHAC, load_HateSpeech_dynGen, load_HateSpeech_wsf, load_cd, load_data
 from DeconT.preprocessing import utils
 import random
 import json
@@ -305,7 +304,7 @@ class SHAC(ProvenanceShiftDataset):
 
     def _process(self, root):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        shac = load_SHAC(base_dir=root)
+        shac = utils.load_SHAC(base_dir=root)
         shac = shac[['text', 'location', 'Drug']].fillna(False)
         shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
         shac.Drug = shac.Drug.astype(int)
@@ -321,7 +320,7 @@ class SHAC_test(ProvenanceShiftDataset):
 
     def _process(self, root):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        (df_1, df_2), _, _ = load_data("shac")
+        (df_1, df_2), _, _ = utils.load_data("shac")
         return pd.concat([df_1, df_2])
 
 
@@ -334,12 +333,12 @@ class HateSpeech(ProvenanceShiftDataset):
 
     def _load_process_hatespeech(self, root):
         # root = "/edata/tanys/hatespeech_decon"
-        df_dynGen = load_HateSpeech_dynGen(
+        df_dynGen = utils.load_HateSpeech_dynGen(
             file=os.path.join(
                 root, "Dynamically Generated Hate Dataset v0.2.3.csv"),
         )
 
-        df_wsf = load_HateSpeech_wsf(
+        df_wsf = utils.load_HateSpeech_wsf(
             file=os.path.join(root, "hate-speech-dataset", "all_files"),
             annotation_file=os.path.join(
                 root, "hate-speech-dataset", "annotations_metadata.csv"),
