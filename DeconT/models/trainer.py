@@ -11,7 +11,8 @@ import random
 import numpy as np
 import sys
 import re
-from DeconT.models.domainbed import algorithms, misc, hparams_registry, dataset
+from DeconT.models import algorithms
+from DeconT.models import misc, hparams_registry, dataset
 import wandb
 
 
@@ -37,7 +38,7 @@ class TrainConfig(dict):
             "model_selection": "IIDMicroAccuracy",
             "algorithm_dict": None,
             "batch_size": 64,
-            "hparams": None,
+            "hparams": {},
             "hparams_seed": 0,
             "num_workers": 8,
             "wandb": False

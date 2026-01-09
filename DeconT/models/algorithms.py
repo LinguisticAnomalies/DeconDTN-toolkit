@@ -4,8 +4,8 @@ import pandas as pd
 import torch.nn.functional as F
 import torch.nn as nn
 import torch.autograd as autograd
-import DeconT.models.domainbed.networks as networks
-from DeconT.models.domainbed.misc import random_pairs_of_minibatches, ParamDict
+import DeconT.models.networks as networks
+from DeconT.models.misc import random_pairs_of_minibatches, ParamDict
 
 
 ALGORITHMS = [
