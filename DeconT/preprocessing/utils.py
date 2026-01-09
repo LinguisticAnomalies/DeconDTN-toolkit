@@ -5,6 +5,7 @@ import numpy as np
 from pathlib import Path
 from prettytable import PrettyTable
 import itertools
+import os
 
 
 # Configure logging
@@ -783,3 +784,281 @@ def load_SHAC(
     df_all = df_labels.merge(df_txt, on="id", how="inner")
 
     return df_all
+
+def preprocess_subpopbench_mimic_note(root):
+    def bin_age(age):
+        bins = [
+            (18, 30),
+            (30, 45),
+            (45, 55),
+            (55, 65),
+            (65, 75),
+            (75, 90),
+        ]
+
+        for c, i in enumerate(bins):
+            if (i[0] <= age < i[1]) or (c == len(bins) - 1 and age == i[1]):
+                return f'{i[0]}-{i[1]}'
+    
+    adm = pd.read_csv(root + 'ADMISSIONS.csv')
+    pat = pd.read_csv(root + 'PATIENTS.csv')
+    ie = pd.read_csv(root + 'ICUSTAYS.csv')
+    ne = pd.read_csv(root + 'NOTEEVENTS.csv')
+
+    adm.columns = [c.lower() for c in adm.columns]
+    pat.columns = [c.lower() for c in pat.columns]
+    ne.columns = [c.lower() for c in ne.columns]
+    ie.columns = [c.lower() for c in ie.columns]
+
+    # Demographics
+    # 1. Joins (Inner Joins)
+    # Joining icustays (ie), admissions (adm), and patients (pat)
+    df = ie.merge(adm, on='hadm_id', suffixes=('', '_adm')) \
+        .merge(pat, on='subject_id', suffixes=('', '_pat'))
+    df.columns = [c.lower() for c in df.columns]
+    # 2. Filtering
+    # WHERE adm.has_chartevents_data = 1
+    df = df[df['has_chartevents_data'] == 1].copy()
+    # 3. Ensure datetime types for calculations
+    date_cols = ['admittime', 'dischtime', 'dob', 'intime', 'outtime', 'deathtime']
+    for col in date_cols:
+        df[col] = pd.to_datetime(df[col])
+    # 4. Length of Stay and Age Calculations
+    # (Rounding to 4 decimal places as per SQL)
+    df['los_hospital'] = (df['dischtime'].dt.date - df['admittime'].dt.date).apply(lambda x: x.days).astype(float)
+    df['age'] = ((df['admittime'].dt.date - df['dob'].dt.date).apply(lambda x: x.days) / 365.0).round(4)
+    df['los_icu'] = (df['outtime'] - df['intime']).dt.total_seconds() / 86400
+    # 5. Mortality Flags (CASE WHEN statements)
+    df['mort_hosp'] = ((df['deathtime'] >= df['admittime']) & (df['deathtime'] <= df['dischtime'])).astype(int)
+    df['mort_icu'] = ((df['deathtime'] >= df['intime']) & (df['deathtime'] <= df['outtime'])).astype(int)
+    df['mort_oneyr'] = ((df['deathtime'] >= df['admittime']) & 
+                        (df['deathtime'] <= df['admittime'] + pd.Timedelta(days=365))).astype(int)
+    # 6. Window Functions (DENSE_RANK)
+    # hospstay_seq: Rank admissions per subject by admittime
+    df['hospstay_seq'] = df.groupby('subject_id')['admittime'].rank(method='dense').astype(int)
+    df['first_hosp_stay'] = (df['hospstay_seq'] == 1).astype(int)
+
+    # icustay_seq: Rank ICU stays per admission by intime
+    df['icustay_seq'] = df.groupby('hadm_id')['intime'].rank(method='dense').astype(int)
+    df['first_icu_stay'] = (df['icustay_seq'] == 1).astype(int)
+    # 7. Final Selection and Ordering
+    cols_to_keep = [
+        'subject_id', 'hadm_id', 'icustay_id', 'gender', 'admittime', 'dischtime', 
+        'diagnosis', 'los_hospital', 'age', 'ethnicity', 'admission_type', 
+        'insurance', 'mort_hosp', 'mort_icu', 'mort_oneyr', 'hospstay_seq', 
+        'first_hosp_stay', 'intime', 'outtime', 'first_careunit', 'los_icu', 
+        'icustay_seq', 'first_icu_stay'
+    ]
+
+    den = df[cols_to_keep].sort_values(['subject_id', 'admittime', 'intime'])
+    # ---- drop patients with less than 48 hour
+    den['los_icu_hr'] = (den.outtime - den.intime).dt.total_seconds() / 3600.0
+    den = den[(den.los_icu_hr >= 48)]
+    den = den[(den.age < 300)]
+    den.drop('los_icu_hr', axis=1, inplace=True)
+
+    # ---- clean up
+
+    # micu --> medical 
+    # csru --> cardiac surgery recovery unit 
+    # sicu --> surgical icu 
+    # tsicu --> Trauma Surgical Intensive Care Unit
+    # NICU --> Neonatal 
+
+    den['adult_icu'] = np.where(den['first_careunit'].isin(['PICU', 'NICU']), 0, 1)
+
+    # no need to yell 
+    den.ethnicity = den.ethnicity.str.lower()
+    den.ethnicity.loc[(den.ethnicity.str.contains('^white'))] = 'white'
+    den.ethnicity.loc[(den.ethnicity.str.contains('^black'))] = 'black'
+    den.ethnicity.loc[~(den.ethnicity.str.contains('|'.join(['white', 'black'])))] = 'other'
+
+    den.drop(['diagnosis', 'hospstay_seq', 'los_icu', 'icustay_seq', 'admittime', 'dischtime', 'los_hospital', 'intime',
+            'outtime', 'first_careunit'], axis=1, inplace=True)
+
+    den = den[(den['adult_icu'] == 1)].dropna()
+
+    # Note
+    # 1. Merge the two DataFrames (Left Join)
+    df = pd.merge(ie, ne, on=['subject_id', 'hadm_id'], how='left')
+
+    # 2. Apply the filtering conditions
+    # Filter 1: Category is not 'Discharge summary'
+    df = df[df['category'] != 'Discharge summary']
+
+    # Filter 2: charttime is between intime and (intime + 48 hours)
+    # Ensure columns are in datetime format first
+    df['intime'] = pd.to_datetime(df['intime'])
+    df['charttime'] = pd.to_datetime(df['charttime'])
+
+    mask = (df['charttime'] >= df['intime']) & \
+        (df['charttime'] <= df['intime'] + pd.Timedelta(hours=48))
+    df = df[mask]
+
+    # 3. Group by IDs and aggregate the text (string_agg)
+    # We join the text snippets with a space
+    df = df.groupby(['subject_id', 'hadm_id', 'icustay_id'])['text'] \
+            .apply(lambda x: ' '.join(x.astype(str))) \
+            .reset_index(name='chartext')
+
+    # 4. Sort the final results
+    notes48 = df.sort_values(['subject_id', 'hadm_id', 'icustay_id'])
+    output_df = notes48.merge(den, on=['subject_id', 'hadm_id', 'icustay_id'], how='inner')
+    output_df['age_group'] = output_df.age.apply(bin_age)
+    output_df.to_csv(root + 'subpopbench_mimicnote.csv')
+    return output_df
+
+def load_civilcomments(root):
+    """
+    Loads the data and removes all examples where we don't have identity annotations.
+    """
+    df = pd.read_csv(os.path.join(root, 'all_data.csv'))
+    df = df.loc[(df['identity_annotator_count'] > 0), :]
+    df = df.reset_index(drop=True)
+    return df
+
+def augment_civilcomments(df):
+    """
+    Augment the dataframe with auxiliary attributes.
+    First, we create aggregate attributes, like `LGBTQ` or `other_religions`.
+    These are aggregated because there would otherwise not be enough examples to accurately
+    estimate their accuracy.
+
+    Next, for each category of demographics (e.g., race, gender), we construct an auxiliary
+    attribute (e.g., `na_race`, `na_gender`) that is 1 if the comment has no identities related to
+    that demographic, and is 0 otherwise.
+    Note that we can't just create a single multi-valued attribute like `gender` because there's
+    substantial overlap: for example, 4.6% of comments mention both male and female identities.
+    """
+    ORIG_ATTRS = [
+        'male',
+        'female',
+        'transgender',
+        'other_gender',
+        'heterosexual',
+        'homosexual_gay_or_lesbian',
+        'bisexual',
+        'other_sexual_orientation',
+        'christian',
+        'jewish',
+        'muslim',
+        'hindu',
+        'buddhist',
+        'atheist',
+        'other_religion',
+        'black',
+        'white',
+        'asian',
+        'latino',
+        'other_race_or_ethnicity',
+        'physical_disability',
+        'intellectual_or_learning_disability',
+        'psychiatric_or_mental_illness',
+        'other_disability',
+    ]
+
+    AGGREGATE_ATTRS = {
+        'LGBTQ': [
+            'homosexual_gay_or_lesbian',
+            'bisexual',
+            'other_sexual_orientation',
+            'transgender',
+            'other_gender'],
+        'other_religions': [
+            'jewish',
+            'hindu',
+            'buddhist',
+            'atheist',
+            'other_religion'
+        ],
+        'asian_latino_etc': [
+            'asian',
+            'latino',
+            'other_race_or_ethnicity'
+        ],
+        'disability_any': [
+            'physical_disability',
+            'intellectual_or_learning_disability',
+            'psychiatric_or_mental_illness',
+            'other_disability',
+        ],
+        'identity_any': ORIG_ATTRS,
+    }
+
+    GROUP_ATTRS = {
+        'gender': [
+            'male',
+            'female',
+            'transgender',
+            'other_gender',
+        ],
+        'orientation': [
+            'heterosexual',
+            'homosexual_gay_or_lesbian',
+            'bisexual',
+            'other_sexual_orientation',
+        ],
+        'religion': [
+            'christian',
+            'jewish',
+            'muslim',
+            'hindu',
+            'buddhist',
+            'atheist',
+            'other_religion'
+        ],
+        'race': [
+            'black',
+            'white',
+            'asian',
+            'latino',
+            'other_race_or_ethnicity'
+        ],
+        'disability': [
+            'physical_disability',
+            'intellectual_or_learning_disability',
+            'psychiatric_or_mental_illness',
+            'other_disability',
+        ]
+    }
+    df = df.copy()
+    for aggregate_attr in AGGREGATE_ATTRS:
+        aggregate_mask = pd.Series([False] * len(df))
+        for attr in AGGREGATE_ATTRS[aggregate_attr]:
+            attr_mask = (df[attr] >= 0.5)
+            aggregate_mask = aggregate_mask | attr_mask
+        df[aggregate_attr] = 0
+        df.loc[aggregate_mask, aggregate_attr] = 1
+
+    attr_count = np.zeros(len(df))
+    for attr in ORIG_ATTRS:
+        attr_mask = (df[attr] >= 0.5)
+        attr_count += attr_mask
+    df['num_identities'] = attr_count
+    df['more_than_one_identity'] = (attr_count > 1)
+
+    for group in GROUP_ATTRS:
+        print(f'## {group}')
+        counts = {}
+        na_mask = np.ones(len(df))
+        for attr in GROUP_ATTRS[group]:
+            attr_mask = (df[attr] >= 0.5)
+            na_mask = na_mask & ~attr_mask
+            counts[attr] = np.mean(attr_mask)
+        counts['n/a'] = np.mean(na_mask)
+
+        col_name = f'na_{group}'
+        df[col_name] = 0
+        df.loc[na_mask, col_name] = 1
+
+        for k, v in counts.items():
+            print(f'{k:40s}: {v:.4f}')
+        print()
+    return df
+
+
+def load_augment_civilcomments(root):
+    df = load_civilcomments(root)
+    df = augment_civilcomments(df)
+    df.to_csv(os.path.join(root, f'all_data_with_identities_wilds.csv'))
+    return df

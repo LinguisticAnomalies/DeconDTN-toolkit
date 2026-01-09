@@ -19,6 +19,8 @@ DATASETS = [
     "HateSpeech"
     "Amazon_Reviews_2018"
     "CivilComments"
+    "MultiNLI"
+    "MIMIC_III_SubpopBench"
 ]
 
 
@@ -418,7 +420,14 @@ class CivilComments(ProvenanceShiftDataset):
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process(self, root):
-        civil = pd.read_csv(os.path.join(root, 'all_data_with_identities.csv'))
+        if not os.path.exists(root):
+            raise FileExistsError
+        data_dir = os.path.join(root, 'all_data_with_identities_wilds.csv')
+        if not os.path.exists(data_dir):
+            logger.info("Preprocessing CivilComments-WILDS")
+            civil = utils.load_augment_civilcomments(root)
+        else:
+            civil = pd.read_csv(data_dir)
         civil['article_id'] = (civil['article_id']).astype(int)
 
         one_hot_cols = [
@@ -469,3 +478,24 @@ class MultiNLI(ProvenanceShiftDataset):
             df[genre] = (df["genre"] == genre).astype(int)
 
         return df
+
+
+class MIMIC_III_SubpopBench(ProvenanceShiftDataset):
+    def __init__(self, text_col: str = 'chartext', attribute_col: str = 'gender', label_col: str = 'mort_hosp', id_col: str = 'subject_id', **kwargs):
+        self.input_shape = 1
+        self.num_classes = 2
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
+
+    def _process(self, **kwargs):
+        root = kwargs["root"]
+        if not os.path.exists(root):
+            raise FileExistsError
+        data_dir = os.path.join(root, 'subpopbench_mimicnote.csv')
+        if not os.path.exists(data_dir):
+            logger.info("Preprocessing MIMIC-III-SubpopBench")
+            mimic_iii = utils.preprocess_subpopbench_mimic_note(root)
+        else:
+            mimic_iii = pd.read_csv(data_dir)
+        mimic_iii["gender"] = mimic_iii["gender"].apply(lambda x: x== "M").astype(int)
+        return mimic_iii
