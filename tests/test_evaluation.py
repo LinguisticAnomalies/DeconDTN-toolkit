@@ -1,6 +1,5 @@
 from DeconT.models.statistical.backdoor import BackDoorAdjust
 from DeconT.evaluation.shift_eval import ShiftEval
-from DeconT.preprocessing.data_generator import cf_split_fixed_train
 from DeconT.models.filters.weights_filter import DualFilter
 from DeconT.models.domainbed.trainer import TrainConfig, Trainer
 import json
