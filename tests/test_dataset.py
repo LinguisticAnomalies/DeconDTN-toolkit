@@ -1,96 +1,129 @@
-import time
-import argparse
-from DeconT.preprocessing import datasets
+from DeconT.data import datasets
+import unittest
+from parameterized import parameterized
+import tests.utils as utils
+import random
 
 
-def main(args):
-    alpha_train = 0.25
+class TestHparamsRegistry(unittest.TestCase):
+    @parameterized.expand(utils.DEBUG_DATASETS)
+    def test_split_wo_sampling(self, dataset_name):
+        seed = random.randint(0, 1000)
 
-    if args.dataset in vars(datasets):
-        dataset = vars(datasets)[args.dataset](root=args.data_dir)
-    else:
-        raise NotImplementedError
+        # Test split size
+        dataset = vars(datasets)[dataset_name]()
+        train_df, val_df, test_df = dataset.alpha_split(
+            train_size=500,
+            test_size=300,
+            random_state=seed,
+            validation_size=120,
+            verbose=True)
+        self.assertEqual(len(train_df), 500)
+        self.assertEqual(len(test_df), 300)
+        self.assertEqual(len(val_df), 120)
+
+        # Test random-deterministic
+        dataset_identical = vars(datasets)[dataset_name]()
+        train_df_identical, val_df_identical, test_df_identical = dataset_identical.alpha_split(
+            train_size=500,
+            test_size=300,
+            random_state=seed,
+            validation_size=120,
+            verbose=True)
+        
+        self.assertTrue(train_df_identical.equals(train_df))
+        self.assertTrue(val_df_identical.equals(val_df))
+        self.assertTrue(test_df_identical.equals(test_df))
+
+        # Test distinct
+        dataset_distinct = vars(datasets)[dataset_name]()
+        train_df_distinct, val_df_distinct, test_df_distinct = dataset_distinct.alpha_split(
+            train_size=500,
+            test_size=300,
+            random_state=seed+1,
+            validation_size=120,
+            verbose=True)
+        self.assertFalse(train_df_distinct.equals(train_df))
+        self.assertFalse(val_df_distinct.equals(val_df))
+        self.assertFalse(test_df_distinct.equals(test_df))
+
+        # Try ratio split
+        dataset = vars(datasets)[dataset_name]()
+        train_df, val_df, test_df = dataset.alpha_split(
+            train_size=0.7,
+            test_size=0.2,
+            random_state=seed,
+            validation_size=0.1,
+            verbose=True)
+
+    @parameterized.expand(utils.DEBUG_DATASETS)
+    def test_split_w_sampling(self, dataset_name):
+
+        seed = random.randint(0, 1000)
+        alpha_train = 0.25
+
+        # Test split size
+        dataset = vars(datasets)[dataset_name]()
+        train_df, val_df, test_df, test_ids = dataset.alpha_split(
+            alpha_train=alpha_train,
+            pz=0.5,
+            py=0.5,
+            train_size=500,
+            test_size=300,
+            random_state=seed,
+            validation_size=120,
+            verbose=True)
+        self.assertEqual(len(train_df), 500)
+        self.assertEqual(len(val_df), 120)
+        for test_id in test_ids:
+            self.assertEqual(len(test_df.loc[test_id]), 300)
+
+        # Test random-deterministic
+        dataset_identical = vars(datasets)[dataset_name]()
+        train_df_identical, val_df_identical, test_df_identical, test_ids_identical = dataset_identical.alpha_split(
+            alpha_train=alpha_train,
+            pz=0.5,
+            py=0.5,
+            train_size=500,
+            test_size=300,
+            random_state=seed,
+            validation_size=120,
+            verbose=True)
+        
+        self.assertTrue(train_df_identical.equals(train_df))
+        self.assertTrue(val_df_identical.equals(val_df))
+        self.assertTrue(test_df_identical.equals(test_df))
+
+        for test_id, test_id_identical in zip(test_ids, test_ids_identical):
+            self.assertTrue(test_df_identical.loc[test_id_identical].equals(test_df.loc[test_id]))
+
+        # Test distinct
+        dataset_distinct = vars(datasets)[dataset_name]()
+        train_df_distinct, val_df_distinct, test_df_distinct, test_ids_distinct = dataset_distinct.alpha_split(
+            alpha_train=alpha_train,
+            pz=0.5,
+            py=0.5,
+            train_size=500,
+            test_size=300,
+            random_state=seed+1,
+            validation_size=120,
+            verbose=True)
+        self.assertFalse(train_df_distinct.equals(train_df))
+        self.assertFalse(val_df_distinct.equals(val_df))
+        self.assertFalse(test_df_distinct.equals(test_df))
+        
+        for test_id, test_id_distinct in zip(test_ids, test_ids_distinct):
+            self.assertFalse(test_df_distinct.loc[test_id_distinct].equals(test_df.loc[test_id]))
+
+        # Try ratio split
+        dataset = vars(datasets)[dataset_name]()
+        train_df, val_df, test_df, test_ids = dataset.alpha_split(
+            alpha_train=alpha_train,
+            pz=0.5,
+            py=0.5,
+            train_size=0.7,
+            test_size=0.2,
+            random_state=seed,
+            validation_size=0.1,
+            verbose=True)
     
-    # Or can be loaded using
-    # dataset = datasets.SHAC_test(root=None)
-    
-    # w/ sampling params
-    # Demo 1: proportion-based spliting
-    # A greedy sampling strategy while preserving the proportion of train-val-test size
-    train_df, val_df, test_df, test_ids = dataset.alpha_split(
-        alpha_train=alpha_train,
-        train_size=0.7,
-        validation_size=0.1,
-        test_size=0.2,
-        pz=0.5,
-        py=0.5,
-        random_state=2026,
-        verbose=True)
-
-    # assert len(val_df) / 0.1 == len(train_df) / 0.7
-    # assert len(test_ids) > 0
-    # for test_id in test_ids:
-    #     assert len(test_df.loc[test_id]) / 0.2 == len(train_df) / 0.7
-    #     assert len(test_df.loc[test_id]) / 0.2 == len(val_df) / 0.1
-
-    # Demo 2: size-based spliting
-    # Sampling parameters with sufficient samples
-    # Return exact samples following the target distribution
-    train_df, val_df, test_df, test_ids = dataset.alpha_split(
-        alpha_train=alpha_train,
-        train_size=500, # replace the proportion with a sample size here
-        validation_size=120,
-        test_size=300,
-        pz=0.5,
-        py=0.5,
-        random_state=2025,
-        verbose=True)
-    
-    assert len(train_df) == 500
-    assert len(val_df) == 120
-    for test_id in test_ids:
-        assert len(test_df.loc[test_id]) == 300
-    
-    # Demo 3: size-based spliting
-    # Sampling parameters with insufficient samples
-    # A greedy sampling strategy while preserving the proportion of train-val-test size
-    train_df, val_df, test_df, test_ids = dataset.alpha_split(
-        alpha_train=alpha_train,
-        train_size=7000, # replace the proportion with an excessive sample size here
-        test_size=2000,
-        pz=0.5,
-        py=0.5,
-        random_state=2025,
-        validation_size=1000,
-        verbose=True)
-    
-    # w/o sampling params
-    # Demo 4: size-based spliting
-    # preserve the train and test set without sampling
-    train_df, val_df, test_df = dataset.alpha_split(
-        train_size=500, # remove sampling params here
-        test_size=300,
-        random_state=2025,
-        validation_size=120,
-        verbose=True)
-    
-
-if __name__ == "__main__":
-
-    argparser = argparse.ArgumentParser()
-    argparser.add_argument('--dataset', type=str, default="SHAC_test")
-    argparser.add_argument('--data_dir', type=str, default="")
-
-    args = argparser.parse_args()
-
-    
-    main(args)
-    
-
-
-
-
-
-
-
-
