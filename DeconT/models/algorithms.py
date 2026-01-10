@@ -9,20 +9,23 @@ from DeconT.models.misc import random_pairs_of_minibatches, ParamDict
 
 
 ALGORITHMS = [
-    "ERM"
-    "UpSampling"
-    "DownSampling"
-    "IRM"
-    "GroupDRO"
-    "MTL"
-    "Fish"
-    "CAD"
-    "MMD"
-    "CORAL"
-    "DANN"
-    "CDANN"
-    "Mixup"
-    "LISA"
+    "ERM",
+    "UpSampling",
+    "DownSampling",
+    "IRM",
+    "GroupDRO",
+    "MTL",
+    "Fish",
+    "CAD",
+    "MMD",
+    "CORAL",
+    "DANN",
+    "CDANN",
+    "Mixup",
+    "LISA",
+    "LfF",
+    "JTT",
+    "DFR",
 ]
 
 

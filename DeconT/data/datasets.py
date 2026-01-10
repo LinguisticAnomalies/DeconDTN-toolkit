@@ -24,6 +24,13 @@ DATASETS = [
 ]
 
 
+def get_dataset_class(dataset_name):
+    """Return the dataset class with the given name."""
+    if dataset_name not in globals():
+        raise NotImplementedError("Dataset not found: {}".format(dataset_name))
+    return globals()[dataset_name]
+
+
 class ProvenanceShiftDataset:
     def __init__(self,
                  text_col: Union[str, List[str]],
