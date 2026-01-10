@@ -263,6 +263,8 @@ class Trainer():
                 if test_loader:
                     logits, labels = misc.get_prediction_mapping(algorithm, test_loader, device)
                     test_env_id = 0
+                    if test_ids is None:
+                        test_ids = [np.arange(len(labels))]
                     for sample_id in test_ids:
                         acc, f1, ece, auprc = misc.evaluate_tokenization(sample_id, device, logits, labels, args.num_classes)
                         results[f'test_{test_env_id}'+'_f1'] = f1
