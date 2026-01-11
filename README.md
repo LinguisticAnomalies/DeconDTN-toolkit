@@ -60,6 +60,13 @@ The [**currently available datasets**](./DeconT/data/) are:
 - Python 3.9 or higher
 - pip (Python package installer)
 
+### Quick Start (Beta)
+```bash
+pip install --index-url https://test.pypi.org/simple/ \
+            --extra-index-url https://pypi.org/simple/ \
+            decon-dtn-toolkit
+```
+
 ### Options
 
 #### Option 1: uv (**Recommended**)
