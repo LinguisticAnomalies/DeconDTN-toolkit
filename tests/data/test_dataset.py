@@ -5,7 +5,7 @@ import tests.utils as utils
 import random
 
 
-class TestHparamsRegistry(unittest.TestCase):
+class TestDataset(unittest.TestCase):
     @parameterized.expand(utils.DEBUG_DATASETS)
     def test_split_wo_sampling(self, dataset_name):
         seed = random.randint(0, 1000)
