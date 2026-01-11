@@ -305,15 +305,15 @@ class ProvenanceShiftDataset:
 
 
 class SHAC(ProvenanceShiftDataset):
-    def __init__(self, text_col: str = 'text', attribute_col: str = 'location', label_col: str = 'label', id_col: str = None, **kwargs):
+    def __init__(self, text_col: str = 'text', attribute_col: str = 'location', label_col: str = 'Drug', id_col: str = None, **kwargs):
         self.input_shape = 1
         self.num_classes = 2
         self.kwargs = kwargs
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
-    def _process(self, root):
+    def _process(self, **kwargs):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        shac = utils.load_SHAC(base_dir=root)
+        shac = utils.load_SHAC(base_dir=kwargs["root"])
         shac = shac[['text', 'location', 'Drug']].fillna(False)
         shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
         shac.Drug = shac.Drug.astype(int)
@@ -327,7 +327,7 @@ class SHAC_test(ProvenanceShiftDataset):
         self.kwargs = kwargs
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
-    def _process(self, root):
+    def _process(self, **kwargs):
         # Define train_df, test_df, text_col, attribute_col, and label_col
         (df_1, df_2), _, _ = utils.load_data("shac")
         return pd.concat([df_1, df_2])
@@ -360,8 +360,8 @@ class HateSpeech(ProvenanceShiftDataset):
         df = df.dropna()
         return df
 
-    def _process(self, root):
-        df = self._load_process_hatespeech(root)
+    def _process(self, **kwargs):
+        df = self._load_process_hatespeech(**kwargs["root"])
         return df
 
 
@@ -414,8 +414,8 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         df_merged = df_merged[['reviewText', 'cloth', 'label']].copy()
         return df_merged
 
-    def _process(self, root):
-        df = self._load_process(root)
+    def _process(self, **kwargs):
+        df = self._load_process(**kwargs["root"])
         return df
 
 
@@ -463,8 +463,8 @@ class CivilComments(ProvenanceShiftDataset):
         civil = civil.dropna()
         return civil
 
-    def _process(self, root):
-        df = self._load_process(root)
+    def _process(self, **kwargs):
+        df = self._load_process(**kwargs["root"])
         return df
 
 
