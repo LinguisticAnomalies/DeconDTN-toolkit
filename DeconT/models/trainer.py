@@ -23,8 +23,6 @@ class TrainConfig(dict):
             "dataset": "SHAC",
             "algorithm": "ERM",
             "model_id": "google-bert/bert-base-uncased",
-            "num_classes": 2,
-            "num_domain": 2,
             "seed": 0,
             "trial_seed": 0,
             "hparams_seed": 0,
@@ -137,9 +135,13 @@ class Trainer():
                                                     test_size=args.test_size
                                                     )
             test_ids = None
+        
+        # Pass dataset info
         args.update({'text_col': data.text_col,
                 'label_col': data.label_col,
-                'domain_col': data.attribute_col})
+                'domain_col': data.attribute_col,
+                'num_classes': data.n_label,
+                'num_domain': data.n_label})
         hparams["model_id"] = args.model_id
 
         if args.wandb:
