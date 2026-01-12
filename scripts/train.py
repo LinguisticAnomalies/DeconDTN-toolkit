@@ -41,9 +41,8 @@ def main(args):
 
     else:
         config = TrainConfig(**vars(args))
-        print(config)
-        model = Trainer(config=config)
-        model.train_and_debias(dataset)
+        model = Trainer(dataset=dataset, config=config)
+        model.train()
 
     evaluator = ShiftEval(
         model=model,

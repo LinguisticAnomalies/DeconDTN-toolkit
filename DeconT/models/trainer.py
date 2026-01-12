@@ -34,7 +34,7 @@ class TrainConfig(dict):
             "model_selection": "IIDMicroAccuracy",
             "algorithm_dict": None,
             "batch_size": 64,
-            "hparams": None,
+            "hparams": "{}",
             "num_workers": 8,
             "wandb": False,
             # Dataset Config
@@ -80,69 +80,26 @@ class TrainConfig(dict):
 
 
 class Trainer():
-    def __init__(self, config: TrainConfig = None):
-        args = TrainConfig()
-        if config is not None:
-            args.update(config)
-            if config.hparams:
-                hparams = json.loads(args.hparams)
-                args['hparams'] = hparams
-        
-        os.makedirs(args.output_dir, exist_ok=True)
-        sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
-        sys.stderr = misc.Tee(os.path.join(args.output_dir, 'err.txt'))
-
-        print("Environment:")
-        print("\tPython: {}".format(sys.version.split(" ")[0]))
-        print("\tPyTorch: {}".format(torch.__version__))
-        print("\tCUDA: {}".format(torch.version.cuda))
-        print("\tCUDNN: {}".format(torch.backends.cudnn.version()))
-        print("\tNumPy: {}".format(np.__version__))
-
-        print('Args:')
-        for k, v in sorted(args.items()):
-            print('\t{}: {}'.format(k, v))
-
-        if args.hparams_seed == 0:
-            hparams = hparams_registry.default_hparams(args.algorithm, args.dataset)
-        else:
-            hparams = hparams_registry.random_hparams(args.algorithm, args.dataset,
-                misc.seed_hash(args.hparams_seed, args.trial_seed))
-        if args.hparams:
-            hparams.update(args.hparams)
-        self.args = args
-        self.hparams = hparams
-
-    def train_and_debias(self, data: ProvenanceShiftDataset):
-        args = self.args
-        hparams = self.hparams
-        if any([args.n_test_env, args.alpha_train, args.alpha_test, args.pz, args.py]):
-            train_df, val_df, test_df, test_ids = data.alpha_split(
-                                                                train_size=args.train_size,
-                                                                validation_size=args.validation_size,
-                                                                test_size=args.test_size,
-                                                                n_test_env=args.n_test_env,
-                                                                alpha_train=args.alpha_train,
-                                                                alpha_test=args.alpha_test,
-                                                                pz=args.pz,
-                                                                py=args.py,
-                                                                random_state=args.trial_seed,
-                                                                )
-        else:
-            train_df, val_df, test_df = data.alpha_split(
-                                                    train_size=args.train_size,
-                                                    validation_size=args.validation_size,
-                                                    test_size=args.test_size
-                                                    )
-            test_ids = None
+    def __init__(self, dataset: ProvenanceShiftDataset, config: TrainConfig = None):
+        args = config
+        hparams = json.loads(args.hparams)
+        args['hparams'] = hparams
         
         # Pass dataset info
-        args.update({'text_col': data.text_col,
-                'label_col': data.label_col,
-                'domain_col': data.attribute_col,
-                'num_classes': data.n_label,
-                'num_domain': data.n_label})
-        hparams["model_id"] = args.model_id
+        args.update({'text_col': dataset.text_col,
+                'label_col': dataset.label_col,
+                'domain_col': dataset.attribute_col,
+                'num_classes': dataset.n_label,
+                'num_domain': dataset.n_label})
+        args['hparams']["model_id"] = args.model_id
+
+        self.args = args
+        self.hparams = args['hparams']
+        self.dataset= dataset
+
+    def train(self):
+        args = self.args
+        hparams = self.hparams
 
         if args.wandb:
             run = wandb.init(
@@ -155,6 +112,49 @@ class Trainer():
         torch.manual_seed(args.seed)
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
+
+        if any([args.n_test_env, args.alpha_train, args.alpha_test, args.pz, args.py]):
+            train_df, val_df, test_df, test_ids = self.dataset.alpha_split(
+                                                                train_size=args.train_size,
+                                                                validation_size=args.validation_size,
+                                                                test_size=args.test_size,
+                                                                n_test_env=args.n_test_env,
+                                                                alpha_train=args.alpha_train,
+                                                                alpha_test=args.alpha_test,
+                                                                pz=args.pz,
+                                                                py=args.py,
+                                                                random_state=args.trial_seed,
+                                                                )
+        else:
+            train_df, val_df, test_df = self.dataset.alpha_split(
+                                                    train_size=args.train_size,
+                                                    validation_size=args.validation_size,
+                                                    test_size=args.test_size
+                                                    )
+            test_ids = None
+        
+        os.makedirs(args.output_dir, exist_ok=True)
+        sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
+        sys.stderr = misc.Tee(os.path.join(args.output_dir, 'err.txt'))
+
+        print("Environment:")
+        print("\tPython: {}".format(sys.version.split(" ")[0]))
+        print("\tPyTorch: {}".format(torch.__version__))
+        print("\tCUDA: {}".format(torch.version.cuda))
+        print("\tCUDNN: {}".format(torch.backends.cudnn.version()))
+        print("\tNumPy: {}".format(np.__version__))
+
+        if args.hparams_seed == 0:
+            hparams = hparams_registry.default_hparams(args.algorithm, args.dataset)
+        else:
+            hparams = hparams_registry.random_hparams(args.algorithm, args.dataset,
+                misc.seed_hash(args.hparams_seed, args.trial_seed))
+        if args.hparams:
+            hparams.update(args.hparams)
+        
+        print('Args:')
+        for k, v in sorted(args.items()):
+            print('\t{}: {}'.format(k, v))
 
         if torch.cuda.is_available():
             device = "cuda"

@@ -24,23 +24,16 @@ class TestTrain(unittest.TestCase):
 
         dataset = vars(datasets)[dataset_name]()
 
-        config = TrainConfig()
-        config.update({'train_size': 7000,
-                       'test_size': 2000,
-                       'validation_size': 1000,
-                       'steps': 501,
-                       'output_dir': output_dir,
-                       'seed': seed,
-                       "model_id": utils.DEBUG_MODEL
-                       })
-        model = Trainer(config=config)
-        model.train_and_debias(dataset)
+        config = TrainConfig(train_size=7000, test_size=2000, validation_size=1000,
+                             steps=501, output_dir=output_dir, seed=seed, model_id=utils.DEBUG_MODEL)
+        model = Trainer(dataset=dataset, config=config)
+        model.train()
 
         with open(os.path.join(output_dir, 'results.jsonl')) as f:
             lines = [l[:-1] for l in f]
             last_epoch = json.loads(lines[-1])
             self.assertEqual(last_epoch['step'], 500)\
-            # Conservative values; anything lower and something's likely wrong.
+                # Conservative values; anything lower and something's likely wrong.
             self.assertGreater(last_epoch['train_0_acc'], 0.85)
             self.assertGreater(last_epoch['train_1_acc'], 0.70)
 
