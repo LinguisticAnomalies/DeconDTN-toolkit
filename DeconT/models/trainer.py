@@ -13,6 +13,7 @@ import sys
 import re
 from DeconT.models import algorithms
 from DeconT.models import misc, hparams_registry, dataset
+from DeconT.data.datasets import ProvenanceShiftDataset
 import wandb
 
 
@@ -20,15 +21,13 @@ class TrainConfig(dict):
     def __init__(self, **kwargs):
         defaults = {
             "dataset": "SHAC",
-            "text_col": "text",
-            "label_col": "target",
-            "domain_col": "confounder",
             "algorithm": "ERM",
             "model_id": "google-bert/bert-base-uncased",
-            "trial_seed": 0,
             "num_classes": 2,
             "num_domain": 2,
             "seed": 0,
+            "trial_seed": 0,
+            "hparams_seed": 0,
             "steps": 500,
             "checkpoint_freq": 50,
             "output_dir": "train_output",
@@ -37,10 +36,18 @@ class TrainConfig(dict):
             "model_selection": "IIDMicroAccuracy",
             "algorithm_dict": None,
             "batch_size": 64,
-            "hparams": {},
-            "hparams_seed": 0,
+            "hparams": None,
             "num_workers": 8,
-            "wandb": False
+            "wandb": False,
+            # Dataset Config
+            "train_size": 0.6,
+            "validation_size": 0.2,
+            "test_size": 0.2,
+            "n_test_env": 10,
+            "alpha_train": 0.25,
+            "alpha_test": None,
+            "pz": 0.5,
+            "py": 0.5,
         }
         # Merge user-provided values
         defaults.update(kwargs)
@@ -79,6 +86,9 @@ class Trainer():
         args = TrainConfig()
         if config is not None:
             args.update(config)
+            if config.hparams:
+                hparams = json.loads(args.hparams)
+                args['hparams'] = hparams
         
         os.makedirs(args.output_dir, exist_ok=True)
         sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
@@ -105,9 +115,32 @@ class Trainer():
         self.args = args
         self.hparams = hparams
 
-    def train_and_debias(self, train_df: pd.DataFrame, val_df: pd.DataFrame, test_df: pd.DataFrame = None, test_ids: List = None):
+    def train_and_debias(self, data: ProvenanceShiftDataset):
         args = self.args
         hparams = self.hparams
+        if any([args.n_test_env, args.alpha_train, args.alpha_test, args.pz, args.py]):
+            train_df, val_df, test_df, test_ids = data.alpha_split(
+                                                                train_size=args.train_size,
+                                                                validation_size=args.validation_size,
+                                                                test_size=args.test_size,
+                                                                n_test_env=args.n_test_env,
+                                                                alpha_train=args.alpha_train,
+                                                                alpha_test=args.alpha_test,
+                                                                pz=args.pz,
+                                                                py=args.py,
+                                                                random_state=args.trial_seed,
+                                                                )
+        else:
+            train_df, val_df, test_df = data.alpha_split(
+                                                    train_size=args.train_size,
+                                                    validation_size=args.validation_size,
+                                                    test_size=args.test_size
+                                                    )
+            test_ids = None
+        args.update({'text_col': data.text_col,
+                'label_col': data.label_col,
+                'domain_col': data.attribute_col})
+        hparams["model_id"] = args.model_id
 
         if args.wandb:
             run = wandb.init(
