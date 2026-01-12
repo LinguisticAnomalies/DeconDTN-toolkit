@@ -86,30 +86,80 @@ def tokenize_and_stack(x, tokenizer, **kwargs):
     
     return x
 
-def evaluate_tokenization(ids, device, logits, labels, num_classes):
+def evaluate_tokenization(logits, labels, attributes, num_classes, loader_name, device, ids=None):
+    if ids is None:
+        ids = np.arange(len(labels)).ravel()
+    else:
+        ids = np.array(ids)
     with torch.no_grad():
+        results = {}
+            
         all_logits = logits[ids].to(device)
         all_preds = all_logits.argmax(1)
         all_labels = labels[ids].to(device)
+        all_attributes = attributes[ids]
         
         if num_classes <= 2:
             accuracy = Accuracy(task='binary').to(device)
             f1 = F1Score(task='binary', zero_division=1.0).to(device)
             ece = CalibrationError(task='binary', n_bins=2, norm='l1').to(device)
-            auprc = AveragePrecision(task="binary")
+            auprc = AveragePrecision(task="binary").to(device)
             all_logits = all_logits[:, 1]
         else:
             accuracy = Accuracy(task='multiclass', num_classes=num_classes).to(device)
             f1 = F1Score(task='multiclass', num_classes=num_classes, average='macro', zero_division=1.0).to(device)
             ece = CalibrationError(task='multiclass', num_classes=num_classes, n_bins=num_classes, norm='l1').to(device)
-            auprc = AveragePrecision(task="multiclass", num_classes=num_classes, average='macro')
-        acc = accuracy(all_labels, all_preds).item()
-        f1_score = f1(all_labels, all_preds).item()
-        ece_score = ece(all_logits, all_labels).item()
-        auprc_score = auprc(all_logits, all_labels).item()
-    return acc, f1_score, ece_score, auprc_score
+            auprc = AveragePrecision(task="multiclass", num_classes=num_classes, average='macro').to(device)
+        
+        # micro-averged
+        acc_micro = accuracy(all_preds, all_labels).item()
+        f1_micro = f1(all_preds, all_labels).item()
+        ece_micro = ece(all_logits, all_labels).item()
+        auprc_micro = auprc(all_logits, all_labels).item()
 
-def get_prediction_mapping(network, loader, device):
+        acc_group = [accuracy(all_preds[all_attributes==att], all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
+        for i, acc in enumerate(acc_group):
+            results[loader_name + '_' + str(i) + '_acc'] = acc
+        f1_group = [f1(all_preds[all_attributes==att], all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
+        for i, f1 in enumerate(f1_group):
+            results[loader_name + '_' + str(i) + '_f1'] = f1
+        ece_group = [ece(all_logits[all_attributes==att], all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
+        for i, ece in enumerate(ece_group):
+            results[loader_name + '_' + str(i) + '_ece'] = ece
+        auprc_group = [auprc(all_logits[all_attributes==att] , all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
+        for i, auprc in enumerate(auprc_group):
+            results[loader_name + '_' + str(i) + '_auprc'] = auprc
+
+        # group macro-averged
+        acc_macro = np.mean(acc_group)
+        f1_macro = np.mean(f1_group)
+        ece_macro = np.mean(ece_group)
+        auprc_macro = np.mean(auprc_group)
+
+        # worst group
+        acc_worst = np.min(acc_group)
+        f1_worst = np.min(f1_group)
+        ece_worst = np.min(ece_group)
+        auprc_worst = np.min(auprc_group)
+        
+        results[loader_name +'_acc_micro'] = acc_micro
+        results[loader_name +'_f1_micro'] = f1_micro
+        results[loader_name + '_ece_micro'] = ece_micro
+        results[loader_name +'_auprc_micro'] = auprc_micro
+
+        results[loader_name +'_acc_macro'] = acc_macro
+        results[loader_name +'_f1_macro'] = f1_macro
+        results[loader_name +'_ece_macro'] = ece_macro
+        results[loader_name +'_auprc_macro'] = auprc_macro
+
+        results[loader_name +'_acc_worst'] = acc_worst
+        results[loader_name +'_f1_worst'] = f1_worst
+        results[loader_name +'_ece_worst'] = ece_worst
+        results[loader_name +'_auprc_worst'] = auprc_worst
+
+    return results
+
+def get_prediction(network, loader, device):
     all_logits = []
     all_labels = []
     network.eval()
@@ -263,7 +313,7 @@ def random_pairs_of_minibatches(minibatches):
     return pairs
 
 def sort_key(x):
-    if 'env' in str(x):
+    if 'train' in str(x) or 'val' in str(x):
         if '_b' in str(x):
             priority = 1
         else:

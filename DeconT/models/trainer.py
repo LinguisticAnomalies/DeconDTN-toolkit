@@ -32,7 +32,6 @@ class TrainConfig(dict):
             "steps": 500,
             "checkpoint_freq": 50,
             "output_dir": "train_output",
-            "holdout_fraction": 0.2,
             "skip_model_save": False,
             "save_model_every_checkpoint": False,
             "model_selection": "IIDMicroAccuracy",
@@ -166,12 +165,18 @@ class Trainer():
             num_workers=args.num_workers)
             for i, env in enumerate(in_splits)
             ]
-
-        eval_loaders = [misc.FastDataLoader(
+        
+        eval_loaders_train = [misc.FastDataLoader(
             dataset=env,
-            batch_size=64,
+            batch_size=args['batch_size'],
             num_workers=args.num_workers)
-            for env in (in_splits + out_splits)]
+            for env in in_splits]
+        
+        eval_loaders_val = [misc.FastDataLoader(
+            dataset=env,
+            batch_size=args['batch_size'],
+            num_workers=args.num_workers)
+            for env in out_splits]
 
 
         eval_loader_names = ['env_' + str(name) + '_in'
@@ -180,6 +185,7 @@ class Trainer():
             for name in val_domain_names]
         
         if test_df is not None:
+            attribute_test = np.array(test_df[args.domain_col], dtype=int)
             test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
             # A dataloader without shuffle
             test_loader = DataLoader(
@@ -242,14 +248,56 @@ class Trainer():
                 for key, val in checkpoint_vals.items():
                     results[key] = np.mean(val)
 
-                evals = zip(eval_loader_names, eval_loaders)
-                for name, loader in evals:
-                    acc = misc.accuracy(algorithm, loader, None, device)
-                    results[name+'_acc'] = acc
+                # evals = zip(eval_loader_names, eval_loaders)
+                # for name, loader in evals:
+                #     acc = misc.accuracy(algorithm, loader, None, device)
+                #     results[name+'_acc'] = acc
+
+                label_train, logits_train = [], []
+                attribute_train = []
+                for env_i, loader in enumerate(eval_loaders_train):
+                    logits, labels = misc.get_prediction(algorithm, loader, device)
+                    logits_train.append(logits)
+                    label_train.append(labels)
+                    attribute_train.extend([env_i for _ in range(len(logits))])
+                attribute_train = np.array(attribute_train)
+                logits_train = torch.cat(logits_train, dim=0)
+                label_train = torch.cat(label_train, dim=0)
+                train_results =  misc.evaluate_tokenization(
+                                            logits=logits_train, 
+                                            labels=label_train, 
+                                            attributes=attribute_train, 
+                                            num_classes=args.num_classes,
+                                            loader_name="train",
+                                            device=device)
+                
+                label_val, logits_val = [], []
+                attribute_val = []
+                for env_i, loader in enumerate(eval_loaders_val):
+                    logits, labels = misc.get_prediction(algorithm, loader, device)
+                    logits_val.append(logits)
+                    label_val.append(labels)
+                    attribute_val.extend([env_i for _ in range(len(logits))])
+                attribute_val = np.array(attribute_val)
+                logits_val = torch.cat(logits_val, dim=0)
+                label_val = torch.cat(label_val, dim=0)
+                val_results =  misc.evaluate_tokenization( 
+                                            logits=logits_val, 
+                                            labels=label_val, 
+                                            attributes=attribute_val, 
+                                            num_classes=args.num_classes,
+                                            loader_name="val",
+                                            device=device)
+                results.update(train_results)
+                results.update(val_results)
 
                 results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
 
                 results_keys = sorted(results.keys(), key=misc.sort_key)
+                results_keys = [
+                    x for x in results_keys 
+                    if ("train" not in x and "val" not in x) or x.endswith("acc")
+                ]
                 if results_keys != last_results_keys:
                     misc.print_row(results_keys, colwidth=12)
                     last_results_keys = results_keys
@@ -261,17 +309,16 @@ class Trainer():
                 })
 
                 if test_loader:
-                    logits, labels = misc.get_prediction_mapping(algorithm, test_loader, device)
-                    test_env_id = 0
-                    if test_ids is None:
-                        test_ids = [np.arange(len(labels))]
-                    for sample_id in test_ids:
-                        acc, f1, ece, auprc = misc.evaluate_tokenization(sample_id, device, logits, labels, args.num_classes)
-                        results[f'test_{test_env_id}'+'_f1'] = f1
-                        results[f'test_{test_env_id}'+'_ece'] = ece
-                        results[f'test_{test_env_id}'+'_acc'] = acc
-                        results[f'test_{test_env_id}'+'_auprc'] = auprc
-                        test_env_id += 1
+                    logits, labels = misc.get_prediction(algorithm, test_loader, device)
+                    for i, test_id in enumerate(test_ids):
+                        test_results =  misc.evaluate_tokenization(ids=test_id, 
+                                                                logits=logits, 
+                                                                labels=labels, 
+                                                                attributes=attribute_test, 
+                                                                num_classes=args.num_classes,
+                                                                loader_name=f"test{i}",
+                                                                device=device)
+                        results.update(test_results)
                 if args.wandb:
                     wandb_results = results
                     wandb_results.pop("args")
