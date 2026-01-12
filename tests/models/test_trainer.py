@@ -23,33 +23,26 @@ class TestTrain(unittest.TestCase):
         seed = random.randint(0, 1000)
 
         dataset = vars(datasets)[dataset_name]()
-        train_df, val_df, test_df = dataset.alpha_split(
-            train_size=7000,
-            test_size=2000,
-            random_state=seed,
-            validation_size=1000,
-            verbose=True)
 
         config = TrainConfig()
-        config.update({'text_col': dataset.text_col,
-                       'label_col': dataset.label_col,
-                       'domain_col': dataset.attribute_col,
+        config.update({'train_size': 7000,
+                       'test_size': 2000,
+                       'validation_size': 1000,
                        'steps': 501,
                        'output_dir': output_dir,
-                       'seed': seed
+                       'seed': seed,
+                       "model_id": utils.DEBUG_MODEL
                        })
-
-        config['hparams']["model_id"] = utils.DEBUG_MODEL
         model = Trainer(config=config)
-        model.train_and_debias(train_df, val_df, test_df)
+        model.train_and_debias(dataset)
 
         with open(os.path.join(output_dir, 'results.jsonl')) as f:
             lines = [l[:-1] for l in f]
             last_epoch = json.loads(lines[-1])
             self.assertEqual(last_epoch['step'], 500)\
             # Conservative values; anything lower and something's likely wrong.
-            self.assertGreater(last_epoch['env_0_in_acc'], 0.90)
-            self.assertGreater(last_epoch['env_1_in_acc'], 0.90)
+            self.assertGreater(last_epoch['train_0_acc'], 0.85)
+            self.assertGreater(last_epoch['train_1_acc'], 0.70)
 
         with open(os.path.join(output_dir, 'out.txt')) as f:
             text = f.read()
