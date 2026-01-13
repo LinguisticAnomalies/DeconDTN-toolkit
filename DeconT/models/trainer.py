@@ -167,6 +167,7 @@ class Trainer():
 
         # Params passing for two stage methods
         if args.algorithm in ["JTT", "DFR"]:
+            args.steps *= 2
             hparams['steps'] = args.steps
         
         # Dataset sampling before training
@@ -267,7 +268,17 @@ class Trainer():
         val_metrics_optimal = -1
         es_cnt = 0
         step_optimal = -1
-        for step in range(start_step, n_steps):
+        first_stage_step_frac = hparams.get('first_stage_step_frac', 0)
+        transition_step = first_stage_step_frac * n_steps
+        
+        step = start_step
+        while step < n_steps:
+            # reinitialize es for 2-stage algs
+            if step == transition_step + 1:
+                val_metrics_optimal = -1
+                es_cnt = 0
+                step_optimal = -1
+
             step_start_time = time.time()
             minibatches_device = [(x.to(device), y.to(device))
                 for x,y in next(train_minibatches_iterator)]
@@ -379,10 +390,17 @@ class Trainer():
                     step_optimal = step
                 else:
                     es_cnt += 1
-                
+
                 if es_cnt > args.es_patience:
-                    print("Earyly Stopping. Criteria: " + args.es_criteria)
-                    break
+                    # es for JTT & DFR 1st stage
+                    if args.algorithm in ["JTT", "DFR"] and step < transition_step:
+                        # skip to the 2nd stage
+                        step = transition_step
+                        algorithm.step = step
+                        print("Earyly Stopping 1st Stage Training. Criteria: " + args.es_criteria)
+                    else:
+                        print("Earyly Stopping. Criteria: " + args.es_criteria)
+                        break
 
                 epochs_path = os.path.join(args.output_dir, 'results.jsonl')
                 with open(epochs_path, 'a') as f:
@@ -390,6 +408,7 @@ class Trainer():
 
                 start_step = step + 1
                 checkpoint_vals = collections.defaultdict(lambda: [])
+            step += 1
 
 
         save_checkpoint(args.algorithm + '.pkl')
