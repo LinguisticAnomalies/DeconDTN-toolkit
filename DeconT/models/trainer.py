@@ -31,7 +31,8 @@ class TrainConfig(dict):
             "output_dir": "train_output",
             "skip_model_save": False,
             "save_model_every_checkpoint": False,
-            "model_selection": "IIDMicroAccuracy",
+            "es_criteria": "IIDWorstAccuracy",
+            "es_patience": 2,
             "algorithm_dict": None,
             "batch_size": 64,
             "hparams": "{}",
@@ -96,6 +97,7 @@ class Trainer():
         self.args = args
         self.hparams = args['hparams']
         self.dataset= dataset
+        self.algorithm = None
 
     def train(self):
         args = self.args
@@ -214,10 +216,11 @@ class Trainer():
             for env in out_splits]
 
 
-        eval_loader_names = ['env_' + str(name) + '_in'
+        train_loader_names = ['train_' + str(name)
             for name in train_domain_names]
-        eval_loader_names += ['env_' + str(name)+ '_out'
+        val_loader_names = ['val_' + str(name)
             for name in val_domain_names]
+        test_loader_names = [[f"test_{i}_{j}" for j in range(args.num_domain)] for i in range(args.n_test_env)]
         
         if test_df is not None:
             attribute_test = np.array(test_df[args.domain_col], dtype=int)
@@ -262,6 +265,7 @@ class Trainer():
         start_step = 0
         last_results_keys = None
         val_metrics_optimal = -1
+        es_cnt = 0
         step_optimal = -1
         for step in range(start_step, n_steps):
             step_start_time = time.time()
@@ -283,11 +287,6 @@ class Trainer():
                 for key, val in checkpoint_vals.items():
                     results[key] = np.mean(val)
 
-                # evals = zip(eval_loader_names, eval_loaders)
-                # for name, loader in evals:
-                #     acc = misc.accuracy(algorithm, loader, None, device)
-                #     results[name+'_acc'] = acc
-
                 label_train, logits_train = [], []
                 attribute_train = []
                 for env_i, loader in enumerate(eval_loaders_train):
@@ -303,7 +302,8 @@ class Trainer():
                                             labels=label_train, 
                                             attributes=attribute_train, 
                                             num_classes=args.num_classes,
-                                            loader_name="train",
+                                            subset_name="train",
+                                            loader_names=train_loader_names,
                                             device=device)
                 
                 label_val, logits_val = [], []
@@ -321,7 +321,8 @@ class Trainer():
                                             labels=label_val, 
                                             attributes=attribute_val, 
                                             num_classes=args.num_classes,
-                                            loader_name="val",
+                                            subset_name="val",
+                                            loader_names=val_loader_names,
                                             device=device)
                 results.update(train_results)
                 results.update(val_results)
@@ -351,7 +352,8 @@ class Trainer():
                                                                 labels=labels, 
                                                                 attributes=attribute_test, 
                                                                 num_classes=args.num_classes,
-                                                                loader_name=f"test{i}",
+                                                                subset_name=f"test{i}",
+                                                                loader_names=test_loader_names[i],
                                                                 device=device)
                         results.update(test_results)
                 if args.wandb:
@@ -363,33 +365,36 @@ class Trainer():
                 # Model Selection
                 # Exclude metrics of balanced subse. Use native training set.
                 # In domain validation micro-average accuracy
-                if args.model_selection == "IIDMicroAccuracy":
-                    pattern = re.compile(r'^(?=.*out_acc)(?!.*_b_).*$')
-                    val_metrics = np.mean([v for k, v in results.items() if pattern.match(k)])
+                if args.es_criteria == "IIDMicroAccuracy":
+                    pattern = re.compile(r'^(?!.*_b_).*_acc$')
+                    val_metrics = np.mean([v for k, v in val_results.items() if pattern.match(k)])
                 # In domain validation worst accuracy
-                elif args.model_selection == "IIDWorstAccuracy":
-                    pattern = re.compile(r'^(?=.*out_acc)(?!.*_b_).*$')
-                    val_metrics = np.min([v for k, v in results.items() if pattern.match(k)])
+                elif args.es_criteria == "IIDWorstAccuracy":
+                    pattern = re.compile(r'^(?!.*_b_).*_acc$')
+                    val_metrics = np.min([v for k, v in val_results.items() if pattern.match(k)])
                 else:
                     raise NotImplementedError
                 if val_metrics_optimal < val_metrics:
-                    save_checkpoint(args.algorithm + '_checkpoint_optimal.pkl')
                     val_metrics_optimal = val_metrics
                     step_optimal = step
-
+                else:
+                    es_cnt += 1
+                
+                if es_cnt > args.es_patience:
+                    print("Earyly Stopping. Criteria: " + args.es_criteria)
+                    break
 
                 epochs_path = os.path.join(args.output_dir, 'results.jsonl')
                 with open(epochs_path, 'a') as f:
                     f.write(json.dumps(results, sort_keys=True) + "\n")
 
-                algorithm_dict = algorithm.state_dict()
                 start_step = step + 1
                 checkpoint_vals = collections.defaultdict(lambda: [])
 
 
-        save_checkpoint(args.algorithm + '_checkpoint_last.pkl')
-        print("Selection Criteria: " + args.model_selection)
+        save_checkpoint(args.algorithm + '.pkl')
         print("Optimal Step: " + str(step_optimal))
+        self.algorithm = algorithm
     
     def predict_proba(self, test_df):
         args = self.args
@@ -400,29 +405,31 @@ class Trainer():
         else:
             device = "cpu"
 
-        algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-        algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
-        model_dict = torch.load(os.path.join(args.output_dir, args.algorithm + '_checkpoint_optimal.pkl'))
-
-        state_dict = {}
-        for k, v in model_dict['model_dict'].items():
-            if args.algorithm == "GroupDRO" and k == 'q':
-                continue
-            elif args.algorithm == "Fish" and not k.startswith("network.net"):
-                continue
-            elif k.startswith(args.algorithm + "."):
-                new_k = k[len(args.algorithm + 1):]  # remove the prefix
-            else:
-                new_k = k
-            state_dict[new_k] = v
-        algorithm.load_state_dict(state_dict)
+        if not self.algorithm:
+            algorithm_class = algorithms.get_algorithm_class(args.algorithm)
+            algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
+            model_dict = torch.load(os.path.join(args.output_dir, args.algorithm + '.pkl'))
+            state_dict = {}
+            for k, v in model_dict['model_dict'].items():
+                if args.algorithm == "GroupDRO" and k == 'q':
+                    continue
+                elif args.algorithm == "Fish" and not k.startswith("network.net"):
+                    continue
+                elif k.startswith(args.algorithm + "."):
+                    new_k = k[len(args.algorithm + 1):]  # remove the prefix
+                else:
+                    new_k = k
+                state_dict[new_k] = v
+            algorithm.load_state_dict(state_dict)
+        else:
+            algorithm = self.algorithm
         algorithm.to(device)
 
         dataset_test = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
 
         test_loader = DataLoader(
             dataset=dataset_test,
-            batch_size=64,
+            batch_size=args.batch_size,
             num_workers=args.num_workers,
             shuffle=False)
         

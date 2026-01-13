@@ -1,5 +1,6 @@
 import torch
 from torchmetrics.classification import CalibrationError, F1Score, Accuracy, AveragePrecision
+from typing import List, Dict, Optional
 import numpy as np
 import hashlib
 import sys
@@ -86,7 +87,32 @@ def tokenize_and_stack(x, tokenizer, **kwargs):
     
     return x
 
-def evaluate_tokenization(logits, labels, attributes, num_classes, loader_name, device, ids=None):
+def evaluate_tokenization(logits: List[float], 
+                          labels: List[int], 
+                          attributes: List[int], 
+                          num_classes: int, 
+                          subset_name: str, 
+                          loader_names: List[str], 
+                          device: str, 
+                          ids: Optional[List[int]]= None
+                          ) -> Dict:
+    '''
+    Calculate the micro-averged, macro-averaged, attribute specific, worst-group metrics across attributes.
+    
+    Args:
+        logits (List[float]): The list of logits
+        labels (List[int]): The list of labels
+        attributes (List[int]): The list of attribute/domains
+        num_classes (int): The number of classes/labels.
+        subset_name (str): Key prefix of micro amd macro metrics. Example: subset_name +'_acc_micro'.
+        loader_names (List[str]): Key prefix of attribute specific metrics. Example: loader_names[i] + '_acc'
+        device (str): CUDA device.
+        ids (List[int], optional): The index of included samples
+    Returns:
+        Dict: a dictionary containing micro-averged, macro-averaged, attribute specific, worst-group metrics across attributes
+    Note:
+        If ids is provided, only indexed samples are included in metrics caculation
+    '''
     if ids is None:
         ids = np.arange(len(labels)).ravel()
     else:
@@ -119,16 +145,16 @@ def evaluate_tokenization(logits, labels, attributes, num_classes, loader_name, 
 
         acc_group = [accuracy(all_preds[all_attributes==att], all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
         for i, acc in enumerate(acc_group):
-            results[loader_name + '_' + str(i) + '_acc'] = acc
+            results[loader_names[i] + '_acc'] = acc
         f1_group = [f1(all_preds[all_attributes==att], all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
         for i, f1 in enumerate(f1_group):
-            results[loader_name + '_' + str(i) + '_f1'] = f1
+            results[loader_names[i] + '_f1'] = f1
         ece_group = [ece(all_logits[all_attributes==att], all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
         for i, ece in enumerate(ece_group):
-            results[loader_name + '_' + str(i) + '_ece'] = ece
+            results[loader_names[i] + '_ece'] = ece
         auprc_group = [auprc(all_logits[all_attributes==att] , all_labels[all_attributes==att]).item() for att in np.unique(all_attributes)]
         for i, auprc in enumerate(auprc_group):
-            results[loader_name + '_' + str(i) + '_auprc'] = auprc
+            results[loader_names[i] + '_auprc'] = auprc
 
         # group macro-averged
         acc_macro = np.mean(acc_group)
@@ -142,20 +168,20 @@ def evaluate_tokenization(logits, labels, attributes, num_classes, loader_name, 
         ece_worst = np.min(ece_group)
         auprc_worst = np.min(auprc_group)
         
-        results[loader_name +'_acc_micro'] = acc_micro
-        results[loader_name +'_f1_micro'] = f1_micro
-        results[loader_name + '_ece_micro'] = ece_micro
-        results[loader_name +'_auprc_micro'] = auprc_micro
+        results[subset_name +'_acc_micro'] = acc_micro
+        results[subset_name +'_f1_micro'] = f1_micro
+        results[subset_name + '_ece_micro'] = ece_micro
+        results[subset_name +'_auprc_micro'] = auprc_micro
 
-        results[loader_name +'_acc_macro'] = acc_macro
-        results[loader_name +'_f1_macro'] = f1_macro
-        results[loader_name +'_ece_macro'] = ece_macro
-        results[loader_name +'_auprc_macro'] = auprc_macro
+        results[subset_name +'_acc_macro'] = acc_macro
+        results[subset_name +'_f1_macro'] = f1_macro
+        results[subset_name +'_ece_macro'] = ece_macro
+        results[subset_name +'_auprc_macro'] = auprc_macro
 
-        results[loader_name +'_acc_worst'] = acc_worst
-        results[loader_name +'_f1_worst'] = f1_worst
-        results[loader_name +'_ece_worst'] = ece_worst
-        results[loader_name +'_auprc_worst'] = auprc_worst
+        results[subset_name +'_acc_worst'] = acc_worst
+        results[subset_name +'_f1_worst'] = f1_worst
+        results[subset_name +'_ece_worst'] = ece_worst
+        results[subset_name +'_auprc_worst'] = auprc_worst
 
     return results
 

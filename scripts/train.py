@@ -59,7 +59,7 @@ if __name__ == "__main__":
     parser.add_argument("--model_id", type=str,
                         default='google-bert/bert-base-uncased')
     parser.add_argument('--hparams', type=str,
-                        help='JSON-serialized hparams dict', default="")
+                        help='JSON-serialized hparams dict', default="{}")
     parser.add_argument('--dataset', type=str, default="SHAC_test")
     parser.add_argument('--root', type=str, default="")
     parser.add_argument('--steps', type=int, default=500,
@@ -76,8 +76,10 @@ if __name__ == "__main__":
     parser.add_argument('--seed', type=int, default=0,
                         help='Seed for everything else')
     parser.add_argument('--save_model_every_checkpoint', action='store_true')
-    parser.add_argument('--model_selection', type=str,
-                        default="IIDMicroAccuracy")
+    parser.add_argument('--es_criteria', type=str,
+                        default="IIDWorstAccuracy")
+    parser.add_argument('--es_patience', type=int,
+                    default=2)
     parser.add_argument('--algorithm_dict', type=str, default=None)
     parser.add_argument('--batch_size', type=int, default=64)
     parser.add_argument('--num_workers', type=int, default=8)

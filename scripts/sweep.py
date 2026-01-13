@@ -184,7 +184,7 @@ if __name__ == "__main__":
     parser.add_argument('--skip_model_save', action='store_true')
     parser.add_argument('--command_launcher', type=str, required=True)
     parser.add_argument('--steps', type=int, default=None)
-    parser.add_argument('--hparams', type=str, default=None)
+    parser.add_argument('--hparams', type=str, default="{}")
     parser.add_argument('--checkpoint_freq', type=int, default=None,
                            help='Checkpoint every N steps.')
     parser.add_argument("--model_id", type=str,

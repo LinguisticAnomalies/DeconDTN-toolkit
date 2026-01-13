@@ -25,7 +25,7 @@ class TestTrain(unittest.TestCase):
         dataset = vars(datasets)[dataset_name]()
 
         config = TrainConfig(train_size=7000, test_size=2000, validation_size=1000,
-                             steps=501, output_dir=output_dir, seed=seed, model_id=utils.DEBUG_MODEL)
+                             steps=501, output_dir=output_dir, seed=seed, model_id=utils.DEBUG_MODEL, es_patience=10)
         model = Trainer(dataset=dataset, config=config)
         model.train()
 
