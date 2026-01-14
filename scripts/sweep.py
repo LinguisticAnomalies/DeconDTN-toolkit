@@ -145,7 +145,7 @@ class Job:
 
 
 def make_args_list(n_trials, dataset_names, algorithms, model_id, n_hparams_from, n_hparams, steps,
-    roots, skip_model_save, hparams):
+    roots, skip_model_save, hparams, es_patience, checkpoint_freq):
     args_list = []
     for trial_seed in range(n_trials):
         for root, dataset in zip(roots, dataset_names):
@@ -157,6 +157,8 @@ def make_args_list(n_trials, dataset_names, algorithms, model_id, n_hparams_from
                     train_args['model_id'] = model_id
                     train_args['hparams_seed'] = hparams_seed
                     train_args['root'] = root
+                    train_args['es_patience'] = es_patience
+                    train_args['checkpoint_freq'] = checkpoint_freq
                     train_args['skip_model_save'] = skip_model_save
                     train_args['trial_seed'] = trial_seed
                     train_args['seed'] = misc.seed_hash(dataset,
@@ -178,24 +180,43 @@ DATASETS = [d for d in datasets.DATASETS if "Debug" not in d]
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Run a sweep')
+    # Sweep config
     parser.add_argument('command', choices=['launch', 'delete_incomplete'])
-    parser.add_argument('--datasets', nargs='+', type=str, default=DATASETS)
-    parser.add_argument('--root', nargs='+', type=str, required=True)
-    parser.add_argument('--algorithms', nargs='+', type=str, default=algorithms.ALGORITHMS)
+    parser.add_argument('--command_launcher', type=str, required=True)
+    parser.add_argument('--n_trials', type=int, default=3)
     parser.add_argument('--n_hparams_from', type=int, default=0)
     parser.add_argument('--n_hparams', type=int, default=20)
     parser.add_argument('--output_dir', type=str, required=True)
-    parser.add_argument('--seed', type=int, default=0)
-    parser.add_argument('--n_trials', type=int, default=3)
+    
+    # Train config
+    parser.add_argument('--datasets', nargs='+', type=str, default=DATASETS)
+    parser.add_argument('--root', nargs='+', type=str, required=True)
+    parser.add_argument('--algorithms', nargs='+', type=str, default=algorithms.ALGORITHMS)
     parser.add_argument('--skip_model_save', action='store_true')
-    parser.add_argument('--command_launcher', type=str, required=True)
     parser.add_argument('--steps', type=int, default=None)
     parser.add_argument('--hparams', type=str, default="{}")
-    parser.add_argument('--checkpoint_freq', type=int, default=None,
+    parser.add_argument('--checkpoint_freq', type=int, default=50,
                            help='Checkpoint every N steps.')
     parser.add_argument("--model_id", type=str,
                            default='google-bert/bert-base-uncased')
     parser.add_argument('--skip_confirmation', action='store_true')
+    parser.add_argument('--es_criteria', type=str,
+                        default="IIDWorstAccuracy")
+    parser.add_argument('--es_patience', type=int,
+                        default=2)
+    parser.add_argument('--batch_size', type=int, default=32)
+    parser.add_argument('--num_workers', type=int, default=8)
+    parser.add_argument('--wandb', action='store_true')
+
+    # Dataset Config
+    parser.add_argument('--train_size', type=float, default=0.6)
+    parser.add_argument('--validation_size', type=float, default=0.2)
+    parser.add_argument('--test_size', type=float, default=0.2)
+    parser.add_argument('--n_test_env', type=int, default=10)
+    parser.add_argument('--alpha_train', type=float, default=0.25)
+    parser.add_argument('--alpha_test', type=float, default=None)
+    parser.add_argument('--pz', type=float, default=0.5)
+    parser.add_argument('--py', type=float, default=0.5)
     args = parser.parse_args()
 
     args_list = make_args_list(
@@ -206,9 +227,11 @@ if __name__ == "__main__":
         n_hparams_from=args.n_hparams_from,
         n_hparams=args.n_hparams,
         steps=args.steps,
+        checkpoint_freq=args.checkpoint_freq,
         roots=args.root,
         skip_model_save=args.skip_model_save,
         hparams=args.hparams,
+        es_patience=args.es_patience
     )
 
     jobs = [Job(train_args, args.output_dir) for train_args in args_list]
