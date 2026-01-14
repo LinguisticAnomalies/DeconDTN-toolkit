@@ -3,8 +3,8 @@ requires = ["hatchling >= 1.26"]
 build-backend = "hatchling.build"
 
 [project]
-name = "decon-dtn-toolkit"
-version = "0.1.0.1.5"
+name = "decon_dtn_toolkit"
+version = "0.1.0"
 description = "A toolkit for addressing confounding effects in text classification problems"
 readme = "README.md"
 license = "MIT"
@@ -16,20 +16,22 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research", 
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Text Processing :: Linguistic",
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
+    "datasets>=4.5.0",
     "matplotlib>=3.9.4",
     "pandas>=2.3.3",
     "prettytable>=3.16.0",
     "scikit-learn>=1.6.1",
+    "sentence-transformers>=5.2.0",
     "statsmodels>=0.14.6",
+    "tensorboard>=2.20.0",
     "torch>=2.8.0",
     "torchmetrics>=1.8.2",
     "tqdm>=4.67.1",
@@ -49,10 +51,10 @@ test = [
 # "Bug Tracker" = ""
 
 [tool.hatch.build.targets.wheel]
-packages = ["DeconT*"]
+packages = ["src/decon_dtn_toolkit"]
 
-[tool.setuptools.packages.find]
-include = ["DeconT*"]
+[tool.hatch.build.targets.wheel.sources]
+"src" = ""
 
 [tool.black]
 line-length = 88

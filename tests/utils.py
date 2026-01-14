@@ -1,5 +1,5 @@
 import torch
-from DeconT.models.dataset import Textdataset
+from decon_dtn_toolkit.models.dataset import Textdataset
 
 DEBUG_DATASETS = ["MultiNLI"]
 DEBUG_MODEL = "sentence-transformers/all-MiniLM-L6-v2"

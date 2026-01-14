@@ -11,9 +11,9 @@ import random
 import numpy as np
 import sys
 import re
-from DeconT.models import algorithms
-from DeconT.models import misc, hparams_registry, dataset
-from DeconT.data.datasets import ProvenanceShiftDataset
+from decon_dtn_toolkit.models import algorithms
+from decon_dtn_toolkit.models import misc, hparams_registry, dataset
+from decon_dtn_toolkit.data.datasets import ProvenanceShiftDataset
 import wandb
 
 

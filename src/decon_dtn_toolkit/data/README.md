@@ -71,13 +71,13 @@ git clone https://github.com/Vicomtech/hate-speech-dataset.git
 ## Using Datasets in This Toolkit
 ### Create an Instance of a Dataset
 ```python
-from DeconT.data import datasets
+from decon_dtn_toolkit.data import datasets
 data_dir = "PATH_TO_Amazon_Reviews_2018"
 amazon_reviews = vars(datasets)["Amazon_Reviews_2018"](root=data_dir)
 ```
 or
 ```python
-from DeconT.data.datasets import Amazon_Reviews_2018
+from decon_dtn_toolkit.data.datasets import Amazon_Reviews_2018
 amazon_reviews = Amazon_Reviews_2018(root=data_dir)
 ```
 
@@ -141,7 +141,7 @@ for test_id in test_ids:
 ### Use an Alternative Attribute/Label
 You can either specify the alternative attribute/label in instance creation or modify the property of the dataclass.
 ```python
-from DeconT.data.datasets import CivilComments
+from decon_dtn_toolkit.data.datasets import CivilComments
 
 # Specify in instance creation 
 civilcomments = CivilComments(root=data_dir, attribute_col='male')
@@ -159,14 +159,14 @@ print(civilcomments.pz)
 ### Init with A Dataframe
 Simply init `ProvenanceShiftDataset` with a dataframe to use an arbitrary dataframe in this toolkit
 ```python
-from DeconT.data.datasets import ProvenanceShiftDataset
+from decon_dtn_toolkit.data.datasets import ProvenanceShiftDataset
 my_dataset = ProvenanceShiftDataset(data=my_df, text_col='a', attribute_col='b', label_col='c')
 print(my_dataset.attribute_label_cnt)
 ```
 
 ### Add a Data Class
 To add your dataset to this toolkit, you need to 
-- Create a subclass of `ProvenanceShiftDataset` in `DeconT.data.datasets`
+- Create a subclass of `ProvenanceShiftDataset` in `decon_dtn_toolkit.data.datasets`
 - Define the default `[text_col, attribute_col, label_col, id_col]`
 - Overwrite `_process`, which returns a processed dataframe as the `data` property of the subclass. **The attributes and labels should be binarized**.
 - You can add additional parameters and access them via `kwargs`.

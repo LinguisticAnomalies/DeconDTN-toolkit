@@ -3,9 +3,9 @@
 import unittest
 import itertools
 
-from DeconT.models import hparams_registry
-from DeconT.data import datasets
-from DeconT.models import algorithms
+from decon_dtn_toolkit.models import hparams_registry
+from decon_dtn_toolkit.data import datasets
+from decon_dtn_toolkit.models import algorithms
 
 from parameterized import parameterized
 

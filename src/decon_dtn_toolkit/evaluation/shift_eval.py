@@ -9,7 +9,7 @@ import pandas as pd
 import numpy as np
 import statsmodels.api as sm    
 import matplotlib.pyplot as plt
-from DeconT.data.utils import get_alpha_binary
+from decon_dtn_toolkit.data.utils import get_alpha_binary
 
 logging.basicConfig(
     level=logging.INFO,

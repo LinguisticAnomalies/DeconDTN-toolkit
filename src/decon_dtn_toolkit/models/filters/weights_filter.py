@@ -17,7 +17,7 @@ import pandas as pd
 from typing import Dict, Optional, Tuple, List
 import torch
 from tqdm import trange
-from DeconT.models.filters.utils import (
+from decon_dtn_toolkit.models.filters.utils import (
     track_layers, 
     cal_conditional_prob, 
     filter_control,

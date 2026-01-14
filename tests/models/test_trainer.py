@@ -8,8 +8,8 @@ from parameterized import parameterized
 import tests.utils as utils
 import unittest
 import uuid
-from DeconT.models.trainer import TrainConfig, Trainer
-from DeconT.data import datasets
+from decon_dtn_toolkit.models.trainer import TrainConfig, Trainer
+from decon_dtn_toolkit.data import datasets
 import random
 
 

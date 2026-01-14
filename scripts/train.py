@@ -1,10 +1,10 @@
-from DeconT.models.statistical.backdoor import BackDoorAdjust
-from DeconT.evaluation.shift_eval import ShiftEval
-from DeconT.models.filters.weights_filter import DualFilter
-from DeconT.models.trainer import TrainConfig, Trainer
+from decon_dtn_toolkit.models.statistical.backdoor import BackDoorAdjust
+from decon_dtn_toolkit.evaluation.shift_eval import ShiftEval
+from decon_dtn_toolkit.models.filters.weights_filter import DualFilter
+from decon_dtn_toolkit.models.trainer import TrainConfig, Trainer
 import json
 import argparse
-from DeconT.data import datasets
+from decon_dtn_toolkit.data import datasets
 
 
 def main(args):
@@ -14,17 +14,18 @@ def main(args):
     else:
         raise NotImplementedError
 
-    train_df, val_df, test_df, test_ids = dataset.alpha_split(
-                                                        train_size=args.train_size,
-                                                        validation_size=args.validation_size,
-                                                        test_size=args.test_size,
-                                                        n_test_env=args.n_test_env,
-                                                        alpha_train=args.alpha_train,
-                                                        alpha_test=args.alpha_test,
-                                                        pz=args.pz,
-                                                        py=args.py,
-                                                        random_state=args.trial_seed,
-                                                        )
+    if args.algorithm == "backdoor" or  args.algorithm == "dual_filter":
+        train_df, val_df, test_df, test_ids = dataset.alpha_split(
+                                                            train_size=args.train_size,
+                                                            validation_size=args.validation_size,
+                                                            test_size=args.test_size,
+                                                            n_test_env=args.n_test_env,
+                                                            alpha_train=args.alpha_train,
+                                                            alpha_test=args.alpha_test,
+                                                            pz=args.pz,
+                                                            py=args.py,
+                                                            random_state=args.trial_seed,
+                                                            )
     if args.algorithm == "backdoor":
         model = BackDoorAdjust(
             label=dataset.label_col,
@@ -44,13 +45,13 @@ def main(args):
         model = Trainer(dataset=dataset, config=config)
         model.train()
 
-    evaluator = ShiftEval(
-        model=model,
-        label_col=dataset.label_col,
-        confounder_col=dataset.attribute_col,
-        alpha_train=alpha_train
-    )
-    print(evaluator.eval(test_df, test_ids, output_figs=False))
+    # evaluator = ShiftEval(
+    #     model=model,
+    #     label_col=dataset.label_col,
+    #     confounder_col=dataset.attribute_col,
+    #     alpha_train=alpha_train
+    # )
+    # print(evaluator.eval(test_df, test_ids, output_figs=False))
 
 
 if __name__ == "__main__":

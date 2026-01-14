@@ -1,6 +1,6 @@
 import numpy as np
 from typing import List, Union
-import DeconT.models.misc as misc
+import decon_dtn_toolkit.models.misc as misc
 from torch.utils.data import Dataset
 from transformers import AutoTokenizer
 import numpy as np

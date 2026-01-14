@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from typing import Union, List, Tuple, Optional
-from DeconT.data import utils
+from decon_dtn_toolkit.data import utils
 import random
 import json
 import logging
