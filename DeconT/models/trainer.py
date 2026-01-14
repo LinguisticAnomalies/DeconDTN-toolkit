@@ -270,7 +270,7 @@ class Trainer():
         es_cnt = 0
         step_optimal = -1
         first_stage_step_frac = hparams.get('first_stage_step_frac', 0)
-        transition_step = first_stage_step_frac * n_steps
+        transition_step = int(first_stage_step_frac * n_steps)
         
         step = start_step
         while step < n_steps:
