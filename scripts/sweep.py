@@ -100,6 +100,12 @@ class Job:
                 command.append(f'--{k} {v}')
             elif isinstance(v, bool):
                 command.append(f'--{k}')
+            elif isinstance(v, int):
+                v = str(v)
+                command.append(f'--{k} {v}')
+            elif isinstance(v, float):
+                v = f"%.2f" % v
+                command.append(f'--{k} {v}')
         self.command_str = ' '.join(command)
 
         if os.path.exists(os.path.join(self.output_dir, 'done')):
