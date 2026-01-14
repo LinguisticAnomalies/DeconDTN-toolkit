@@ -121,7 +121,8 @@ def _hparams(algorithm, dataset, random_seed):
     # below corresponds to exactly one hparam. Avoid nested conditionals.
     _hparam('lr', 1e-5, lambda r: 10**r.uniform(-5.5, -4.0))
     _hparam('weight_decay', 0., lambda r: 10**r.uniform(-6, -2))
-    _hparam('batch_size', 32, lambda r: int(2**r.uniform(3, 5.5)))
+    # Fix bs and classifier
+    _hparam('batch_size', 32, lambda r: int(r.choice([32, 32])))
     _hparam('nonlinear_classifier', False,
         lambda r: bool(r.choice([False, False])))
 
