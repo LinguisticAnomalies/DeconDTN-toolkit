@@ -153,6 +153,7 @@ class Trainer():
                 misc.seed_hash(args.hparams_seed, args.trial_seed))
         if args.hparams:
             hparams.update(args.hparams)
+        args.hparams = hparams
         
         print('Args:')
         for k, v in sorted(args.items()):
