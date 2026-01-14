@@ -81,7 +81,7 @@ if __name__ == "__main__":
     parser.add_argument('--es_patience', type=int,
                     default=2)
     parser.add_argument('--algorithm_dict', type=str, default=None)
-    parser.add_argument('--batch_size', type=int, default=64)
+    parser.add_argument('--batch_size', type=int, default=32)
     parser.add_argument('--num_workers', type=int, default=8)
     parser.add_argument('--wandb', action='store_true')
 
