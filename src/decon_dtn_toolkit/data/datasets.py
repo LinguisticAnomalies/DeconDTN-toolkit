@@ -340,7 +340,7 @@ class HateSpeech(ProvenanceShiftDataset):
         self.kwargs = kwargs
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
-    def _load_process_hatespeech(self, root):
+    def _load_process(self, root):
         # root = "/edata/tanys/hatespeech_decon"
         df_dynGen = utils.load_HateSpeech_dynGen(
             file=os.path.join(
@@ -361,7 +361,7 @@ class HateSpeech(ProvenanceShiftDataset):
         return df
 
     def _process(self, **kwargs):
-        df = self._load_process_hatespeech(**kwargs["root"])
+        df = self._load_process(kwargs["root"])
         return df
 
 
@@ -415,7 +415,7 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         return df_merged
 
     def _process(self, **kwargs):
-        df = self._load_process(**kwargs["root"])
+        df = self._load_process(kwargs["root"])
         return df
 
 
@@ -464,7 +464,7 @@ class CivilComments(ProvenanceShiftDataset):
         return civil
 
     def _process(self, **kwargs):
-        df = self._load_process(**kwargs["root"])
+        df = self._load_process(kwargs["root"])
         return df
 
 
