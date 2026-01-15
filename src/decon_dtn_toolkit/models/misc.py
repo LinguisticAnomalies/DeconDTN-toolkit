@@ -127,13 +127,13 @@ def evaluate_tokenization(logits: List[float],
         
         if num_classes <= 2:
             accuracy = Accuracy(task='binary').to(device)
-            f1 = F1Score(task='binary', zero_division=1.0).to(device)
+            f1 = F1Score(task='binary').to(device)
             ece = CalibrationError(task='binary', n_bins=2, norm='l1').to(device)
             auprc = AveragePrecision(task="binary").to(device)
             all_logits = all_logits[:, 1]
         else:
             accuracy = Accuracy(task='multiclass', num_classes=num_classes).to(device)
-            f1 = F1Score(task='multiclass', num_classes=num_classes, average='macro', zero_division=1.0).to(device)
+            f1 = F1Score(task='multiclass', num_classes=num_classes, average='macro').to(device)
             ece = CalibrationError(task='multiclass', num_classes=num_classes, n_bins=num_classes, norm='l1').to(device)
             auprc = AveragePrecision(task="multiclass", num_classes=num_classes, average='macro').to(device)
         
