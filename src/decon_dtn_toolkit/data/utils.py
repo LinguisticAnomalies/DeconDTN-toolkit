@@ -696,7 +696,7 @@ def runEventRetriever(base_dir, file_group):
     annotation_files = glob.glob(os.path.join(base_dir, file_group, "*.ann"))
 
     for _file in annotation_files:
-        file_id = os.path.basename(_file.split(".")[0])
+        file_id = os.path.basename(_file).split(".")[0]
 
         with open(_file) as f:
             tmp = f.read().splitlines()
