@@ -420,7 +420,7 @@ def sampling(data: pd.DataFrame,
         # Not enough sample, return all
         if len(d) < sample_size:
             d_x_y = d
-            logger.info(f"Warning: Not enough sanples based on the config. Expected %d but provided with %d" % (
+            logger.info(f"Warning: Not enough samples based on the config. Expected %d but provided with %d" % (
                 sample_size, len(d)))
         else:
             if enable_prioritize_id:
@@ -622,9 +622,8 @@ def load_HateSpeech_wsf(
 
     df_wsf = df_wsf[df_wsf["label"].isin(["hate", "noHate"])].reset_index(drop=True)
 
-    df_wsf["annot_label"] = df_wsf["label"]
     df_wsf["source"] = "wsf"
-    df_wsf["label"] = df_wsf["label"].map({"hate": 1, "nothate": 0})
+    df_wsf["label"] = df_wsf["label"].apply(lambda x: 1 if x == 'hate' else 0)
 
     df_wsf["ssid"] = ["wsf_" + str(x) for x in np.arange(len(df_wsf))]
 

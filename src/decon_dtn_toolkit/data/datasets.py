@@ -341,7 +341,6 @@ class HateSpeech(ProvenanceShiftDataset):
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process(self, root):
-        # root = "/edata/tanys/hatespeech_decon"
         df_dynGen = utils.load_HateSpeech_dynGen(
             file=os.path.join(
                 root, "Dynamically Generated Hate Dataset v0.2.3.csv"),
@@ -356,8 +355,10 @@ class HateSpeech(ProvenanceShiftDataset):
         df_wsf['domain'] = 1
         df = pd.concat([df_dynGen[['text', 'label', 'domain']],
                        df_wsf[['text', 'label', 'domain']]])
-        df['label'] = df['label'].apply(lambda x: 1 if x == 'hate' else 0)
-        df = df.dropna()
+        df = df.dropna().reset_index(drop=True)
+        df['label'] = df['label'].astype(int).copy()
+        df['domain'] = df['domain'].astype(int).copy()
+        
         return df
 
     def _process(self, **kwargs):
