@@ -1,8 +1,6 @@
-from decon_dtn_toolkit.models.statistical.backdoor import BackDoorAdjust
 from decon_dtn_toolkit.evaluation.shift_eval import ShiftEval
 from decon_dtn_toolkit.models.filters.weights_filter import DualFilter
 from decon_dtn_toolkit.models.trainer import TrainConfig, Trainer
-import json
 import argparse
 from decon_dtn_toolkit.data import datasets
 
@@ -14,44 +12,34 @@ def main(args):
     else:
         raise NotImplementedError
 
-    if args.algorithm == "backdoor" or  args.algorithm == "dual_filter":
+    if args.algorithm == "dual_filter":
         train_df, val_df, test_df, test_ids = dataset.alpha_split(
-                                                            train_size=args.train_size,
-                                                            validation_size=args.validation_size,
-                                                            test_size=args.test_size,
-                                                            n_test_env=args.n_test_env,
-                                                            alpha_train=args.alpha_train,
-                                                            alpha_test=args.alpha_test,
-                                                            pz=args.pz,
-                                                            py=args.py,
-                                                            random_state=args.trial_seed,
-                                                            )
-    if args.algorithm == "backdoor":
-        model = BackDoorAdjust(
-            label=dataset.label_col,
-            domain_col=dataset.attribute_col,
-            txt_col=dataset.text_col,
-            transform="Sentence-BERT",
-        )
-        model.train_and_debias(train_df, backdoor=True)
-
-    elif args.algorithm == "dual_filter":
+                                                    train_size=args.train_size,
+                                                    validation_size=args.validation_size,
+                                                    test_size=args.test_size,
+                                                    n_test_env=args.n_test_env,
+                                                    alpha_train=args.alpha_train,
+                                                    alpha_test=args.alpha_test,
+                                                    pz=args.pz,
+                                                    py=args.py,
+                                                    random_state=args.trial_seed,
+                                                    )
         model = DualFilter("bert-base-uncased")
         model.train_and_debias(train_df, val_df, num_epochs=1,
                                mask_ratio=0.15, mask_type='A')
+        evaluator = ShiftEval(
+            model=model,
+            label_col=dataset.label_col,
+            confounder_col=dataset.attribute_col,
+            alpha_train=alpha_train
+        )
+        print(evaluator.eval(test_df, test_ids, output_figs=False))
 
     else:
         config = TrainConfig(**vars(args))
         model = Trainer(dataset=dataset, config=config)
         model.train()
 
-    # evaluator = ShiftEval(
-    #     model=model,
-    #     label_col=dataset.label_col,
-    #     confounder_col=dataset.attribute_col,
-    #     alpha_train=alpha_train
-    # )
-    # print(evaluator.eval(test_df, test_ids, output_figs=False))
 
 
 if __name__ == "__main__":

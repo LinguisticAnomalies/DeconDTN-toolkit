@@ -115,7 +115,18 @@ def _hparams(algorithm, dataset, random_seed):
 
     elif algorithm == 'LfF':
         _hparam('LfF_q', 0.1, lambda r: r.uniform(0.05, 0.3))
-
+    
+    elif algorithm == 'Backdoor':
+        _hparam('mlp_width', 256, lambda r: int(2 ** r.uniform(6, 10)))
+        _hparam('mlp_depth', 3, lambda r: int(r.choice([3, 4, 5])))
+        _hparam('mlp_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
+        _hparam('d_steps_per_g_step', 1, lambda r: int(2**r.uniform(0, 3)))
+        _hparam('emb_dim', 32, lambda r: int(2**r.choice([3, 4, 5])))
+        _hparam('lr_g', 5e-5, lambda r: 10**r.uniform(-5, -3.5))
+        _hparam('lr_d', 5e-5, lambda r: 10**r.uniform(-5, -3.5))
+        _hparam('weight_decay_g', 0., lambda r: 10**r.uniform(-6, -2))
+        _hparam('weight_decay_d', 0., lambda r: 10**r.uniform(-6, -2))
+        _hparam('beta1', 0.5, lambda r: r.choice([0., 0.5]))
 
     # Dataset-and-algorithm-specific hparam definitions. Each block of code
     # below corresponds to exactly one hparam. Avoid nested conditionals.

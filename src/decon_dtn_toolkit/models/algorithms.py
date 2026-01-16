@@ -26,6 +26,7 @@ ALGORITHMS = [
     "LfF",
     "JTT",
     "DFR",
+    "Backdoor",
 ]
 
 
@@ -1098,3 +1099,75 @@ class LfF(Algorithm):
 
     def predict(self, x):
         return self.pred_model.predict(x)
+
+
+class Backdoor(Algorithm):
+    """
+    Backdoor Adjustment
+    """
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(Backdoor, self).__init__(input_shape, num_classes, num_domains,
+                                  hparams)
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
+        self.clf_label = networks.Classifier(
+            self.featurizer.n_outputs + self.hparams['emb_dim'],
+            num_classes,
+            self.hparams['nonlinear_classifier'])
+        self.clf_domain = networks.MLP(self.featurizer.n_outputs,
+                                          num_domains, self.hparams)
+        self.domain_embedding = nn.Embedding(num_domains, self.hparams['emb_dim'])
+
+        self.clf_d_opt = torch.optim.Adam(
+            (list(self.clf_domain.parameters())),
+            lr=self.hparams["lr_d"],
+            weight_decay=self.hparams['weight_decay_d'],
+            betas=(self.hparams['beta1'], 0.9))
+
+        self.clf_y_opt = torch.optim.Adam(
+            (list(self.featurizer.parameters()) +
+                list(self.clf_label.parameters())+
+                list(self.domain_embedding.parameters())),
+            lr=self.hparams["lr_g"],
+            weight_decay=self.hparams['weight_decay_g'],
+            betas=(self.hparams['beta1'], 0.9))
+        
+        self.steps = 0
+
+    def update(self, minibatches):
+        device = "cuda" if minibatches[0][0].is_cuda else "cpu"
+        self.steps += 1
+        all_x = torch.cat([x for x, y in minibatches])
+        all_y = torch.cat([y for x, y in minibatches])
+        all_z = self.featurizer(all_x)
+        logits_d = self.clf_domain(all_z)
+        all_d = torch.cat([
+            torch.full((x.shape[0],), i, dtype=torch.int64, device=device)
+            for i, (x, y) in enumerate(minibatches)
+        ])
+        loss_d = F.cross_entropy(logits_d, all_d)
+
+        d_steps_per_g = self.hparams['d_steps_per_g_step']
+        if (self.steps % (1+d_steps_per_g) < d_steps_per_g):
+            self.clf_d_opt.zero_grad()
+            loss_d.backward()
+            self.clf_d_opt.step()
+            return {'loss_d': loss_d.item()}
+        else:
+            weights = F.softmax(logits_d, dim=-1)
+            domain_emd_weighted = torch.matmul(weights, self.domain_embedding.weight)
+            all_preds = self.clf_label(torch.concat([all_z, domain_emd_weighted], dim=1))
+            loss_y = F.cross_entropy(all_preds, all_y)
+            self.clf_d_opt.zero_grad()
+            self.clf_y_opt.zero_grad()
+            loss_y.backward()
+            self.clf_y_opt.step()
+            return {'loss_y': loss_y.item()}
+
+    def predict(self, x):
+        all_z = self.featurizer(x)
+        logits_d = self.clf_domain(all_z)
+        weights = F.softmax(logits_d, dim=-1)
+        domain_emd_weighted = torch.matmul(weights, self.domain_embedding.weight)
+        logits = self.clf_label(torch.concat([all_z, domain_emd_weighted], dim=1))
+        return logits
