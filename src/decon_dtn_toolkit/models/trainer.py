@@ -415,6 +415,9 @@ class Trainer():
         save_checkpoint(args.algorithm + '.pkl')
         print("Optimal Step: " + str(step_optimal))
         self.algorithm = algorithm
+
+        with open(os.path.join(args.output_dir, 'done'), 'w') as f:
+            f.write('done')
     
     def predict_proba(self, test_df):
         args = self.args
