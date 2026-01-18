@@ -298,44 +298,19 @@ class Trainer():
 
                 for key, val in checkpoint_vals.items():
                     results[key] = np.mean(val)
-
-                label_train, logits_train = [], []
-                attribute_train = []
-                for env_i, loader in enumerate(eval_loaders_train):
-                    logits, labels = misc.get_prediction(algorithm, loader, device)
-                    logits_train.append(logits)
-                    label_train.append(labels)
-                    attribute_train.extend([env_i for _ in range(len(logits))])
-                attribute_train = np.array(attribute_train)
-                logits_train = torch.cat(logits_train, dim=0)
-                label_train = torch.cat(label_train, dim=0)
-                train_results =  misc.evaluate_tokenization(
-                                            logits=logits_train, 
-                                            labels=label_train, 
-                                            attributes=attribute_train, 
-                                            num_classes=args.num_classes,
-                                            subset_name="train",
-                                            loader_names=train_loader_names,
-                                            device=device)
                 
-                label_val, logits_val = [], []
-                attribute_val = []
-                for env_i, loader in enumerate(eval_loaders_val):
-                    logits, labels = misc.get_prediction(algorithm, loader, device)
-                    logits_val.append(logits)
-                    label_val.append(labels)
-                    attribute_val.extend([env_i for _ in range(len(logits))])
-                attribute_val = np.array(attribute_val)
-                logits_val = torch.cat(logits_val, dim=0)
-                label_val = torch.cat(label_val, dim=0)
-                val_results =  misc.evaluate_tokenization( 
-                                            logits=logits_val, 
-                                            labels=label_val, 
-                                            attributes=attribute_val, 
-                                            num_classes=args.num_classes,
-                                            subset_name="val",
-                                            loader_names=val_loader_names,
-                                            device=device)
+                train_results = misc.evaluate(algorithm=algorithm, 
+                                                 loaders=eval_loaders_train,
+                                                 num_classes=args.num_classes,
+                                                 device=device,
+                                                 subset_name='train',
+                                                 loader_names=train_loader_names)
+                val_results = misc.evaluate(algorithm=algorithm, 
+                                                 loaders=eval_loaders_val,
+                                                 num_classes=args.num_classes,
+                                                 device=device,
+                                                 subset_name='val',
+                                                 loader_names=val_loader_names)
                 results.update(train_results)
                 results.update(val_results)
 
@@ -357,17 +332,16 @@ class Trainer():
                 })
 
                 if test_loader:
-                    logits, labels = misc.get_prediction(algorithm, test_loader, device)
-                    for i, test_id in enumerate(test_ids):
-                        test_results =  misc.evaluate_tokenization(ids=test_id, 
-                                                                logits=logits, 
-                                                                labels=labels, 
-                                                                attributes=attribute_test, 
-                                                                num_classes=args.num_classes,
-                                                                subset_name=f"test{i}",
-                                                                loader_names=test_loader_names[i],
-                                                                device=device)
-                        results.update(test_results)
+                    test_results = misc.evaluate(algorithm=algorithm, 
+                                                 loaders=test_loader,
+                                                 num_classes=args.num_classes,
+                                                 device=device,
+                                                 subset_name='test',
+                                                 loader_names=test_loader_names,
+                                                 attributes=attribute_test,
+                                                 sample_ids=test_ids)
+                    results.update(test_results)
+                    
                 if args.wandb:
                     wandb_results = results
                     wandb_results.pop("args")

@@ -29,31 +29,6 @@ def seed_hash(*args):
     args_str = str(args)
     return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2**31)
 
-def accuracy(network, loader, weights, device):
-    correct = 0
-    total = 0
-    weights_offset = 0
-
-    network.eval()
-    with torch.no_grad():
-        for x, y in loader:
-            x = x.to(device)
-            y = y.to(device)
-            p = network.predict(x)
-            if weights is None:
-                batch_weights = torch.ones(len(x))
-            else:
-                batch_weights = weights[weights_offset : weights_offset + len(x)]
-                weights_offset += len(x)
-            batch_weights = batch_weights.to(device)
-            if p.size(1) == 1:
-                correct += (p.gt(0).eq(y).float() * batch_weights.view(-1, 1)).sum().item()
-            else:
-                correct += (p.argmax(1).eq(y).float() * batch_weights).sum().item()
-            total += batch_weights.sum().item()
-    network.train()
-
-    return correct / total
 
 def tokenize_and_stack(x, tokenizer, **kwargs):
     '''
@@ -87,7 +62,7 @@ def tokenize_and_stack(x, tokenizer, **kwargs):
     
     return x
 
-def evaluate_tokenization(logits: List[float], 
+def get_metrics(logits: List[float], 
                           labels: List[int], 
                           attributes: List[int], 
                           num_classes: int, 
@@ -199,6 +174,49 @@ def get_prediction(network, loader, device):
     all_logits = torch.cat(all_logits, dim=0)
     all_labels = torch.cat(all_labels, dim=0)
     return all_logits, all_labels
+
+def evaluate(algorithm, loaders, device, num_classes, subset_name, loader_names, attributes: List =None,sample_ids:List = None):
+    if isinstance(loaders, List):
+        # List of loaders w/o an attribute list
+        all_label, all_logits, all_attribute = [], [], []
+        for env_i, loader in enumerate(loaders):
+            logits, labels = get_prediction(algorithm, loader, device)
+            all_logits.append(logits)
+            all_label.append(labels)
+            all_attribute.extend([env_i for _ in range(len(logits))])
+        all_attribute = np.array(all_attribute)
+        all_logits = torch.cat(all_logits, dim=0)
+        all_label = torch.cat(all_label, dim=0)
+    else:
+        # One single loader w/ an attribute list
+        assert attributes is not None
+        all_logits, all_label = get_prediction(algorithm, loaders, device)
+        all_attribute = attributes
+
+    if not sample_ids:
+        results =  get_metrics(
+                                    logits=all_logits, 
+                                    labels=all_label, 
+                                    attributes=all_attribute, 
+                                    num_classes=num_classes,
+                                    subset_name=subset_name,
+                                    loader_names=loader_names,
+                                    ids=sample_ids,
+                                    device=device)
+    else:
+        assert len(loader_names) == len(sample_ids)
+        results = {}
+        for i, ids in enumerate(sample_ids):
+            result_i = get_metrics(ids=ids, 
+                                                logits=all_logits, 
+                                                labels=all_label, 
+                                                attributes=all_attribute, 
+                                                num_classes=num_classes,
+                                                subset_name=subset_name + str(i),
+                                                loader_names=loader_names[i],
+                                                device=device)
+            results.update(result_i)
+    return results
 
 def print_row(row, colwidth=10, latex=False):
     if latex:
