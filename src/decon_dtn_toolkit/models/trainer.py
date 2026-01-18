@@ -167,7 +167,7 @@ class Trainer():
         out_splits = []
 
         # Params passing for two stage methods
-        if args.algorithm in ["JTT", "DFR"]:
+        if args.algorithm in ["JTT", "DFR", "DualFilter"]:
             args.steps *= 2
             hparams['steps'] = args.steps
         
@@ -226,7 +226,10 @@ class Trainer():
         
         if test_df is not None:
             attribute_test = np.array(test_df[args.domain_col], dtype=int)
-            test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
+            if args.algorithm in ["DualFilter"]:
+                test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.domain_col], args.model_id)
+            else:
+                test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
             # A dataloader without shuffle
             test_loader = DataLoader(
                 dataset=test_dataset,
@@ -271,6 +274,7 @@ class Trainer():
         step_optimal = -1
         first_stage_step_frac = hparams.get('first_stage_step_frac', 0)
         transition_step = int(first_stage_step_frac * n_steps)
+        attribute_prediction = args.algorithm in ["DualFilter"]
         
         step = start_step
         while step < n_steps:
@@ -279,6 +283,14 @@ class Trainer():
                 val_metrics_optimal = -1
                 es_cnt = 0
                 step_optimal = -1
+                if args.algorithm in ["DualFilter"]:
+                    test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
+                    test_loader = DataLoader(
+                        dataset=test_dataset,
+                        batch_size=hparams['batch_size'],
+                        num_workers=args.num_workers,
+                        shuffle=False)
+                    attribute_prediction = False
 
             step_start_time = time.time()
             minibatches_device = [(x.to(device), y.to(device))
@@ -303,12 +315,14 @@ class Trainer():
                                                  loaders=eval_loaders_train,
                                                  num_classes=args.num_classes,
                                                  device=device,
+                                                 attribute_prediction=attribute_prediction,
                                                  subset_name='train',
                                                  loader_names=train_loader_names)
                 val_results = misc.evaluate(algorithm=algorithm, 
                                                  loaders=eval_loaders_val,
                                                  num_classes=args.num_classes,
                                                  device=device,
+                                                 attribute_prediction=attribute_prediction,
                                                  subset_name='val',
                                                  loader_names=val_loader_names)
                 results.update(train_results)
@@ -338,6 +352,7 @@ class Trainer():
                                                  device=device,
                                                  subset_name='test',
                                                  loader_names=test_loader_names,
+                                                 attribute_prediction=attribute_prediction,
                                                  attributes=attribute_test,
                                                  sample_ids=test_ids)
                     results.update(test_results)
@@ -368,10 +383,10 @@ class Trainer():
 
                 if es_cnt > args.es_patience:
                     # es for JTT & DFR 1st stage
-                    if args.algorithm in ["JTT", "DFR"] and step < transition_step:
+                    if args.algorithm in ["JTT", "DFR", "DualFilter"] and step < transition_step:
                         # skip to the end of the 1st stage
                         step = transition_step - 1
-                        algorithm.step = step
+                        algorithm.step = transition_step
                         print("Earyly Stopping 1st Stage Training. Criteria: " + args.es_criteria)
                     else:
                         print("Earyly Stopping. Criteria: " + args.es_criteria)
