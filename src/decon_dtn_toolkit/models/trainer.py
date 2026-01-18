@@ -275,7 +275,7 @@ class Trainer():
         step = start_step
         while step < n_steps:
             # reinitialize es for 2-stage algs
-            if step == transition_step + 1:
+            if step == transition_step:
                 val_metrics_optimal = -1
                 es_cnt = 0
                 step_optimal = -1
@@ -369,8 +369,8 @@ class Trainer():
                 if es_cnt > args.es_patience:
                     # es for JTT & DFR 1st stage
                     if args.algorithm in ["JTT", "DFR"] and step < transition_step:
-                        # skip to the 2nd stage
-                        step = transition_step
+                        # skip to the end of the 1st stage
+                        step = transition_step - 1
                         algorithm.step = step
                         print("Earyly Stopping 1st Stage Training. Criteria: " + args.es_criteria)
                     else:

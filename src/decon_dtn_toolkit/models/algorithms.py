@@ -985,7 +985,7 @@ class JTT(Algorithm):
         return {'loss': loss.item()}
 
     def predict(self, x):
-        if self.step - 1 < self.switch_step:
+        if self.step < self.switch_step:
             return self.stage1_model.predict(x)
         else:
             return self.stage2_model.predict(x)
