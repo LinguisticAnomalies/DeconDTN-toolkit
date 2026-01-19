@@ -373,46 +373,54 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
     A 30M Dataset after Processing
     '''
 
-    def __init__(self, text_col: str = 'reviewText', attribute_col: str = 'cloth', label_col: str = 'label', id_col: str = None, **kwargs):
+    def __init__(self, text_col: str = 'reviewText', attribute_col: str = 'cloth', label_col: str = 'label', id_col: str = 'asin', **kwargs):
         self.input_shape = 1
         self.num_classes = 2
         self.kwargs = kwargs
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process(self, root):
-        # review df
-        cols = {'asin', 'reviewText', 'overall'}
+        if not os.path.exists(root):
+            raise FileExistsError
+        data_dir = os.path.join(root, 'amazon_decon_dtn_toolkit.csv')
+        if os.path.exists(data_dir):
+            df_merged = pd.read_csv(data_dir)
+        else:
+            logger.info("Preprocessing AmazonReviews")
+            # review df
+            cols = {'asin', 'reviewText', 'overall'}
 
-        rows = []
-        with open(os.path.join(root, "Clothing_Shoes_and_Jewelry.json")) as f:
-            for line in f:
-                obj = json.loads(line)
-                rows.append({k: obj.get(k) for k in cols})
+            rows = []
+            with open(os.path.join(root, "Clothing_Shoes_and_Jewelry.json")) as f:
+                for line in f:
+                    obj = json.loads(line)
+                    rows.append({k: obj.get(k) for k in cols})
 
-        df = pd.DataFrame(rows)
-        df['asin'] = df['asin'].astype('string')
+            df = pd.DataFrame(rows)
+            df['asin'] = df['asin'].astype('string')
 
-        # meta data
-        cols = {'asin', 'category'}
+            # meta data
+            cols = {'asin', 'category'}
 
-        rows = []
-        with open(os.path.join(root, "meta_Clothing_Shoes_and_Jewelry.json")) as f:
-            for line in f:
-                obj = json.loads(line)
-                rows.append({k: obj.get(k) for k in cols})
+            rows = []
+            with open(os.path.join(root, "meta_Clothing_Shoes_and_Jewelry.json")) as f:
+                for line in f:
+                    obj = json.loads(line)
+                    rows.append({k: obj.get(k) for k in cols})
 
-        meta = pd.DataFrame(rows)
-        meta.loc[:, 'asin'] = meta['asin'].astype('string')
-        df_merged = pd.merge(df, meta, on='asin', how='left')
-        df_merged = df_merged.dropna().copy()
-        df_merged['cloth'] = df_merged['category'].apply(
-            lambda x: 1 if 'Clothing' in x else 0)
-        df_merged['overall'] = df_merged['overall'].astype(int)
-        df_merged = df_merged[df_merged['overall'] != 3].copy()
-        df_merged['label'] = df_merged['overall'].apply(
-            lambda x: 1 if x > 3 else 0)
-        df_merged.reset_index(inplace=True)
-        df_merged = df_merged[['reviewText', 'cloth', 'label']].copy()
+            meta = pd.DataFrame(rows)
+            meta.loc[:, 'asin'] = meta['asin'].astype('string')
+            df_merged = pd.merge(df, meta, on='asin', how='left')
+            df_merged = df_merged.dropna().copy()
+            df_merged['cloth'] = df_merged['category'].apply(
+                lambda x: 1 if 'Clothing' in x else 0)
+            df_merged['overall'] = df_merged['overall'].astype(int)
+            df_merged = df_merged[df_merged['overall'] != 3].copy()
+            df_merged['label'] = df_merged['overall'].apply(
+                lambda x: 1 if x > 3 else 0)
+            df_merged.reset_index(inplace=True)
+            df_merged = df_merged[['reviewText', 'cloth', 'label', 'asin']].copy()
+            df_merged.to_csv(data_dir)
         return df_merged
 
     def _process(self, **kwargs):
