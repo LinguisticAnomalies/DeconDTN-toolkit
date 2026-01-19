@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union, Set
 import logging
 import pandas as pd
 import numpy as np
@@ -278,7 +278,7 @@ def alpha_to_joint_distribution(alpha: float,
         return NotImplementedError
 
 
-def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prioritize_id: List[int] = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prioritize_id: Set = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """
     Split a DataFrame into training and testing sets.
 
@@ -410,34 +410,34 @@ def sampling(data: pd.DataFrame,
         If id_col is provided, ID-awared sampling is conducted and IDs in subset and remain_df are disjoint. Use a priortize_id list to maximize the ID overlap across subsets.
     """
     sample_matrix = scale_matrix_to_n(joint_distribution, n)
-    prioritize_id = []
+    prioritize_id = set()
     subset = []
-    for index, sample_size in np.ndenumerate(sample_matrix):
-        attri, label = index
-        sample_size = int(sample_size)
-        d = data[(data[attribute_col] == attri)
-                 & (data[label_col] == label)]
+    remain_df = []
+    grouped = data.groupby([attribute_col, label_col])
+
+    for (attri, label), group_df in grouped:
+        sample_size = int(sample_matrix[attri, label])
         # Not enough sample, return all
-        if len(d) < sample_size:
-            d_x_y = d
+        if len(group_df) < sample_size:
+            d_x_y = group_df
             logger.info(f"Warning: Not enough samples based on the config. Expected %d but provided with %d" % (
-                sample_size, len(d)))
+                sample_size, len(group_df)))
         else:
             if enable_prioritize_id:
-                d_x_y, remain_d_x_y = split(d, sample_size, id_col, prioritize_id)
-                prioritize_id.extend(d_x_y[id_col].to_list())
-                prioritize_id = list(set(prioritize_id))
+                d_x_y, remain_d_x_y = split(group_df, sample_size, id_col, prioritize_id)
+                prioritize_id.update(d_x_y[id_col])
             else:
-                d_x_y, remain_d_x_y = split(d, sample_size, id_col)
+                d_x_y, remain_d_x_y = split(group_df, sample_size, id_col)
         subset.append(d_x_y)
+        remain_df.append(remain_d_x_y)
     subset = pd.concat(subset)
+    remain_df = pd.concat(remain_df)
     # Shuffle
     if shuffle:
         subset = subset.sample(frac=1).reset_index(drop=True)
-
-    remain_df = pd.concat([data, subset]).drop_duplicates(keep=False)
     if id_col:
-        remain_df = remain_df[~remain_df[id_col].isin(subset[id_col])]
+        sampled_ids = set(subset[id_col])
+        remain_df = remain_df[~remain_df[id_col].isin(sampled_ids)]
     return subset, remain_df
 
 
