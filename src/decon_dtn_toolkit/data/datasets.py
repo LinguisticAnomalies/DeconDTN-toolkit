@@ -385,6 +385,8 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
         data_dir = os.path.join(root, 'amazon_decon_dtn_toolkit.csv')
         if os.path.exists(data_dir):
             df_merged = pd.read_csv(data_dir)
+            df_merged = df_merged.dropna()
+            df_merged['reviewText'] = df_merged['reviewText'].astype('string')
         else:
             logger.info("Preprocessing AmazonReviews")
             # review df
