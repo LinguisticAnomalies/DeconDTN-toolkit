@@ -10,7 +10,7 @@ class Textdataset(Dataset):
     def __init__(self, texts: Union[List[str], np.array], labels, tokenizer, new_token=None, **kwargs):
         self.kwargs = kwargs
         self.labels = np.array(labels, dtype=int)
-        texts = pd.DataFrame(texts)
+        texts = pd.DataFrame(texts).reset_index(drop=True)
         for c in texts.columns:
             texts[c] = texts[c].astype('string')
 
@@ -26,7 +26,7 @@ class Textdataset(Dataset):
         return len(self.texts)
 
     def __getitem__(self, idx):
-        text = self.texts.iloc[idx, :].tolist()
+        text = self.texts.iloc[idx].tolist()
         text = misc.tokenize_and_stack(text, self.tokenizer, **self.kwargs)
         return text, self.labels[idx]
 

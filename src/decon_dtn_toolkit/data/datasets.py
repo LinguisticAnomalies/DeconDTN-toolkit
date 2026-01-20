@@ -420,6 +420,9 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
                 lambda x: 1 if x > 3 else 0)
             df_merged.reset_index(inplace=True)
             df_merged = df_merged[['reviewText', 'cloth', 'label', 'asin']].copy()
+            df_merged.reset_index(drop=True)
+            df_merged = df_merged.dropna()
+            df_merged['reviewText'] = df_merged['reviewText'].astype('string')
             df_merged.to_csv(data_dir)
         return df_merged
 
