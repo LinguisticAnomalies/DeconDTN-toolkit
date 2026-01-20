@@ -272,5 +272,17 @@ if __name__ == "__main__":
     results = load_records(args.output_dir, depth=args.depth)
     table = load_hparam_table(results)
     idx = table.groupby(['dataset', 'algorithm'])[args.criteria].idxmax()
-    optimal_hparam = table.loc[idx][['dataset', 'algorithm', 'hparams', args.criteria]]
+    optimal_hparam = table.loc[idx][['dataset', 'algorithm', 'hparams']]
+    
+    hparam_dict = {}
+    for _, row in optimal_hparam.iterrows():
+        ds = row['dataset']
+        algo = row['algorithm']
+        params = row['hparams']
+        if ds not in hparam_dict:
+            hparam_dict[ds] = {}
+        hparam_dict[ds][algo] = params
+    with open(os.path.join(args.output_dir, 'optimal_hparams.json'), 'w') as f:
+        json.dump(hparam_dict, f, indent=4)
+
     print(to_longtable_latex(optimal_hparam, rows_per_table=args.rows_per_table))

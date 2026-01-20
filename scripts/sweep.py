@@ -108,6 +108,9 @@ class Job:
             elif isinstance(v, float):
                 v = f"%.2f" % v
                 command.append(f'--{k} {v}')
+            elif isinstance(v, Dict):
+                v = json.dumps(v)
+                command.append(f"--{k} '{v}'")
         self.command_str = ' '.join(command)
 
         if os.path.exists(os.path.join(self.output_dir, 'done')):
@@ -153,6 +156,7 @@ def make_args_list(n_trials: int,
                    n_hparams_from: int, 
                    n_hparams: int, 
                    train_args: Dict,
+                   optimal_hparam: Dict = None
                    ) -> List:
     '''
     Create args of the permutation of [trial_seed, dataset, algorithm, hparams_seed].
@@ -170,6 +174,8 @@ def make_args_list(n_trials: int,
                     args['hparams_seed'] = hparams_seed
                     args['seed'] = misc.seed_hash(dataset,
                         algorithm, hparams_seed, trial_seed)
+                    if optimal_hparam and dataset in optimal_hparam.keys() and algorithm in optimal_hparam[dataset].keys():
+                        args['hparams'] = optimal_hparam[dataset][algorithm]
                     args_list.append(args)
     return args_list
 
@@ -180,10 +186,22 @@ def ask_for_confirmation():
         exit(0)
 
 DATASETS = [d for d in datasets.DATASETS if "Debug" not in d]
+SWEEP_CONFIGS = [
+    'command', 
+    'command_launcher', 
+    'n_trials', 
+    'n_hparams_from', 
+    'n_hparams', 
+    'skip_confirmation', 
+    'datasets', 
+    'roots', 
+    'algorithms', 
+    'optimal_hparam_dir'
+    ]
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Run a sweep')
-    # Sweep config
+    # sweep config
     parser.add_argument('command', choices=['launch', 'delete_incomplete'])
     parser.add_argument('--command_launcher', type=str, required=True)
     parser.add_argument('--n_trials', type=int, default=3)
@@ -193,8 +211,9 @@ if __name__ == "__main__":
     parser.add_argument('--datasets', nargs='+', type=str, default=DATASETS)
     parser.add_argument('--roots', nargs='+', type=str, required=True)
     parser.add_argument('--algorithms', nargs='+', type=str, default=algorithms.ALGORITHMS)
+    parser.add_argument('--optimal_hparam_dir', type=str, default=None)
     
-    # Train config
+    # train config
     parser.add_argument('--skip_model_save', action='store_true')
     parser.add_argument('--steps', type=int, default=None)
     parser.add_argument('--hparams', type=str, default="{}")
@@ -211,7 +230,7 @@ if __name__ == "__main__":
     parser.add_argument('--num_workers', type=int, default=8)
     parser.add_argument('--wandb', action='store_true')
 
-    # Dataset Config
+    # dataset config
     parser.add_argument('--train_size', type=float, default=0.6)
     parser.add_argument('--validation_size', type=float, default=0.2)
     parser.add_argument('--test_size', type=float, default=0.2)
@@ -222,8 +241,12 @@ if __name__ == "__main__":
     parser.add_argument('--py', type=float, default=0.5)
     args = parser.parse_args()
 
-    sweep_configs = ['command', 'command_launcher', 'n_trials', 'n_hparams_from', 'n_hparams', 'skip_confirmation', 'datasets', 'roots', 'algorithms']
-    train_args = {k: v for k, v in vars(args).items() if k not in sweep_configs}
+    
+    train_args = {k: v for k, v in vars(args).items() if k not in SWEEP_CONFIGS}
+
+    if args.optimal_hparam_dir:
+        with open(args.optimal_hparam_dir, 'r') as f:
+            optimal_hparam = json.load(f)
 
     args_list = make_args_list(
         n_trials=args.n_trials,
@@ -232,7 +255,8 @@ if __name__ == "__main__":
         n_hparams_from=args.n_hparams_from,
         n_hparams=args.n_hparams,
         roots=args.roots,
-        train_args=train_args
+        train_args=train_args,
+        optimal_hparam=optimal_hparam
     )
 
     jobs = [Job(train_args, args.output_dir) for train_args in args_list]
