@@ -53,6 +53,12 @@ def load_hparam_table(results):
     print("processing records...")
     tables = pd.concat(tables, ignore_index=True, join='inner', axis=0)
     tables = tables.reset_index(drop=True)
+    # filter the 1st stage of the 2-stage algs
+    table = table[~table.apply(lambda row: 
+        "first_stage_step_frac" in row["hparams"] and 
+        row["step"] < row["steps"] * row["hparams"]["first_stage_step_frac"], 
+        axis=1
+    )]
     return tables
 
 
