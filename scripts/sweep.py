@@ -244,6 +244,7 @@ if __name__ == "__main__":
     
     train_args = {k: v for k, v in vars(args).items() if k not in SWEEP_CONFIGS}
 
+    optimal_hparam = None
     if args.optimal_hparam_dir:
         with open(args.optimal_hparam_dir, 'r') as f:
             optimal_hparam = json.load(f)
