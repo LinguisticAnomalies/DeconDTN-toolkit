@@ -130,12 +130,12 @@ def _hparams(algorithm, dataset, random_seed):
 
     elif algorithm == 'DualFilter':
         _hparam('mask_threshold', 0.5, lambda r: r.uniform(0.5, 0.9))
-        _hparam('mask_type', 'A', lambda r: r.choice(['D', 'I', 'A']))
+        _hparam('mask_type', 'A', lambda r: r.choice(['D', 'I', 'A']).item())
         _hparam('ablat_rate', 0.5, lambda r: r.uniform(0.5, 0.9))
-        _hparam('steps_warm_up', 50, lambda r: r.choice([10, 25, 50]))
-        _hparam('first_stage_step_frac', 0.5, lambda r: r.choice([0.5, 0.5]))
-        _hparam('mask_emb', True, lambda r: r.choice([True, False]))
-        _hparam('mask_clf', False, lambda r: r.choice([True, False]))
+        _hparam('steps_warm_up', 50, lambda r: int(r.choice([10, 25, 50])))
+        _hparam('first_stage_step_frac', 0.5, lambda r: 0.5)
+        _hparam('mask_emb', True, lambda r: r.choice(bool([True, False])))
+        _hparam('mask_clf', False, lambda r: r.choice(bool([True, False])))
 
     # Dataset-and-algorithm-specific hparam definitions. Each block of code
     # below corresponds to exactly one hparam. Avoid nested conditionals.
