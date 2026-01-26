@@ -1,6 +1,6 @@
 import torch
 from torchmetrics.classification import CalibrationError, F1Score, Accuracy, AveragePrecision
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Callable
 import numpy as np
 import hashlib
 import sys
@@ -29,31 +29,6 @@ def seed_hash(*args):
     args_str = str(args)
     return int(hashlib.md5(args_str.encode("utf-8")).hexdigest(), 16) % (2**31)
 
-def accuracy(network, loader, weights, device):
-    correct = 0
-    total = 0
-    weights_offset = 0
-
-    network.eval()
-    with torch.no_grad():
-        for x, y in loader:
-            x = x.to(device)
-            y = y.to(device)
-            p = network.predict(x)
-            if weights is None:
-                batch_weights = torch.ones(len(x))
-            else:
-                batch_weights = weights[weights_offset : weights_offset + len(x)]
-                weights_offset += len(x)
-            batch_weights = batch_weights.to(device)
-            if p.size(1) == 1:
-                correct += (p.gt(0).eq(y).float() * batch_weights.view(-1, 1)).sum().item()
-            else:
-                correct += (p.argmax(1).eq(y).float() * batch_weights).sum().item()
-            total += batch_weights.sum().item()
-    network.train()
-
-    return correct / total
 
 def tokenize_and_stack(x, tokenizer, **kwargs):
     '''
@@ -87,7 +62,7 @@ def tokenize_and_stack(x, tokenizer, **kwargs):
     
     return x
 
-def evaluate_tokenization(logits: List[float], 
+def get_metrics(logits: List[float], 
                           labels: List[int], 
                           attributes: List[int], 
                           num_classes: int, 
@@ -199,6 +174,86 @@ def get_prediction(network, loader, device):
     all_logits = torch.cat(all_logits, dim=0)
     all_labels = torch.cat(all_labels, dim=0)
     return all_logits, all_labels
+
+def evaluate(algorithm,
+              loaders, 
+              device, 
+              num_classes, 
+              subset_name, 
+              loader_names,
+              attribute_prediction: bool = False,
+              attributes: List = None,
+              sample_ids:List = None):
+    """
+    Evaluate a given algorithm on specified data loaders and compute metrics.
+    This function handles both single and multiple data loaders, computing predictions
+    and metrics for each. It supports attribute prediction mode where labels and 
+    attributes are swapped, and can compute metrics for specific sample IDs.
+    Args:
+        algorithm: The algorithm/model to evaluate
+        loaders: Either a single data loader or a list of data loaders
+        device: The device to run evaluation on (e.g., 'cuda' or 'cpu')
+        num_classes: Number of classes in the classification task
+        subset_name: Name of the subset being evaluated
+        loader_names: Names of the data loaders for metric reporting
+        attribute_prediction: If True, swaps labels and attributes for evaluation
+        attributes: List of attributes corresponding to the single loader case
+        sample_ids: List of sample IDs to compute metrics for (optional)
+    Returns:
+        Dict: Dictionary containing evaluation metrics
+    Note:
+        When loaders is a list, each loader's predictions are concatenated and 
+        attributes are assigned based on loader index. When loaders is a single
+        loader, attributes must be provided.
+    """
+    # Get logits and labels
+    if isinstance(loaders, List):
+        # List of loaders w/o an attribute list
+        all_label, all_logits, all_attribute = [], [], []
+        for env_i, loader in enumerate(loaders):
+            logits, labels = get_prediction(algorithm, loader, device)
+            all_logits.append(logits)
+            all_label.append(labels)
+            all_attribute.extend([env_i for _ in range(len(logits))])
+        all_attribute = torch.tensor(all_attribute)
+        all_logits = torch.cat(all_logits, dim=0)
+        all_label = torch.cat(all_label, dim=0)
+    else:
+        # One single loader w/ an attribute list
+        assert attributes is not None
+        all_logits, all_label = get_prediction(algorithm, loaders, device)
+        all_attribute = torch.tensor(attributes)
+    
+    if attribute_prediction:
+        # swap attributes and labels
+        tmp = all_attribute
+        all_attribute = all_label
+        all_label = tmp
+    
+    if not sample_ids:
+        results =  get_metrics(logits=all_logits, 
+                                labels=all_label, 
+                                attributes=all_attribute, 
+                                num_classes=num_classes,
+                                subset_name=subset_name,
+                                loader_names=loader_names,
+                                ids=sample_ids,
+                                device=device)
+    else:
+        # Input a list of sample IDs
+        assert len(loader_names) == len(sample_ids)
+        results = {}
+        for i, ids in enumerate(sample_ids):
+            result_i = get_metrics(ids=ids, 
+                                        logits=all_logits, 
+                                        labels=all_label, 
+                                        attributes=all_attribute, 
+                                        num_classes=num_classes,
+                                        subset_name=subset_name + str(i),
+                                        loader_names=loader_names[i],
+                                        device=device)
+            results.update(result_i)
+    return results
 
 def print_row(row, colwidth=10, latex=False):
     if latex:
@@ -350,3 +405,61 @@ def sort_key(x):
         else:
             priority = 2
     return (priority, str(x))
+
+def track_layers(model, n: int = -1, classifier: bool = True, emb: bool = True):
+    """
+    Args:
+        model: The Sequential model (featurizer + classifier)
+        n: Number of top encoder layers to include (from the end). -1 for all.
+        classifier: Include the 'classifier' block parameters.
+        emb: Include the 'embeddings' parameters inside the featurizer.
+    """
+    named_params = list(model.named_parameters())
+    selected_params = []
+    
+    # 1. Identify all encoder layers present in the featurizer
+    # We look for the pattern "featurizer...layer.X."
+    layer_indices = set()
+    for name, _ in named_params:
+        if "featurizer" in name and ".layer." in name:
+            # Extract the digit after '.layer.'
+            parts = name.split(".layer.")
+            if len(parts) > 1:
+                idx = int(parts[1].split(".")[0])
+                layer_indices.add(idx)
+    
+    sorted_layers = sorted(list(layer_indices))
+    total_layers = len(sorted_layers)
+    
+    # Determine which layer indices to keep based on n
+    if n == -1:
+        keep_indices = sorted_layers
+    else:
+        # Get the last n indices
+        keep_indices = sorted_layers[-n:] if n > 0 else []
+
+    # 2. Filter parameters
+    for name, param in named_params:
+        # Handle Embeddings
+        if emb and "embeddings" in name:
+            selected_params.append(name)
+            continue
+            
+        # Handle Encoder Layers
+        if ".layer." in name:
+            parts = name.split(".layer.")
+            idx = int(parts[1].split(".")[0])
+            if idx in keep_indices:
+                selected_params.append(name)
+            continue
+            
+        # Handle Classifier
+        if classifier and name.startswith("classifier"):
+            selected_params.append(name)
+            continue
+            
+        # Handle Pooler (Optional: often treated as part of the 'top' of the featurizer)
+        if n != 0 and "pooler" in name:
+            selected_params.append(name)
+
+    return selected_params
