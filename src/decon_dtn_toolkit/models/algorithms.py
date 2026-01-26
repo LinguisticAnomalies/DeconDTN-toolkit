@@ -1201,7 +1201,7 @@ class DualFilter(Algorithm):
         self.reference_w = {name: param.data.to(self.device) for name, param in self.reference_model.named_parameters() if name in self.tracked_layers}
         
         self.ft_model = copy.deepcopy(self.reference_model).to(self.device)
-        self.cum_delta = {name: torch.zeros_like(weight) for name, weight in self.reference_w.items()}
+        self.cum_delta = {name: torch.zeros_like(weight).to(self.device) for name, weight in self.reference_w.items()}
         self.optimizer = torch.optim.AdamW(self.ft_model.parameters(), lr=self.hparams["lr"])
         self.lr_scheduler = get_scheduler(
             "linear",
@@ -1264,7 +1264,7 @@ class DualFilter(Algorithm):
                 self.cum_delta_c = copy.deepcopy(self.cum_delta)
                 # reinitalize
                 self.ft_model = copy.deepcopy(self.reference_model).to(self.device)
-                self.cum_delta = {name: torch.zeros_like(weight) for name, weight in self.reference_w.items()}
+                self.cum_delta = {name: torch.zeros_like(weight).to(self.device) for name, weight in self.reference_w.items()}
                 self.optimizer = torch.optim.AdamW(self.ft_model.parameters(), lr=self.hparams["lr"])
                 self.lr_scheduler = get_scheduler(
                     "linear",
