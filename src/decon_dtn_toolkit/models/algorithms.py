@@ -1283,7 +1283,7 @@ class DualFilter(Algorithm):
         all_elements = torch.cat([v.flatten() for v in self.cum_delta.values()])
         delta_mean = all_elements.mean()
 
-        if self.step > self.switch_step:
+        if self.step >= self.switch_step:
             self._mask_model()
         self.step += 1
         return {"loss": loss.item(), "delta_w": delta_mean.item()}
