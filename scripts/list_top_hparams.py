@@ -170,6 +170,17 @@ HPARAMS_TO_TEXT = {
     "UpSampling":{
         "lr": "learning rate",
         "weight_decay": "weight decay",
+    },
+    "DualFilter":{
+        "lr": "learning rate",
+        "weight_decay": "weight decay",
+        "mask_threshold": "mask threshold",
+        "mask_type": "mask type",
+        "ablat_rate": "ablation rate",
+        "steps_warm_up": "warm up steps",
+        "mask_emb": "embedding mask",
+        "mask_clf": "classifier mask",
+        "first_stage_step_frac": "first stage fraction"
     }
 }
 
