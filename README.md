@@ -131,93 +131,11 @@ After activating your chosen environment, you can verify the installation with:
 python -c "import decon_dtn_toolkit; print('DeconDTN-Toolkit installed successfully')"
 ``` 
 
-## Preprocessing (TODO)
-
-Currently for generating different confounding shifts, you can input `shac` or `pitts` as `data_name` in the function, or provide your own dataset to the `base_data` field in the format `(df0, df1)`.
-
-```python
-
-alpha_train = 0.25
-
-from decon_dtn_toolkit.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
-train_df, eval_df, test_df = cf_train_test_split(
-    data_name="shac",
-    alpha_train=alpha_train,
-    alpha_test=4.0,
-    test_size=300,
-    pz=0.5,
-    py=0.5,
-    random_state=2025,
-    validation_size=120,
-    min_samples=1,
-    verbose=True,
-)
-# INFO:decon_dtn_toolkit.preprocessing.utils:Generated valid configuration: SampleRequirements(train_total=480, test_total=120, z0_pos_train=192, z0_neg_train=48, z1_pos_train=48, z1_neg_train=192, z0_pos_test=48, z0_neg_test=12, z1_pos_test=12, z1_neg_test=48, parameters=SplitParameters(train_pos_prob_z0=0.8, train_pos_prob_z1=0.2, test_pos_prob_z0=0.8, test_pos_prob_z1=0.2, mix_prob_z0=0.5, mix_prob_z1=0.5, alpha_train=0.25, alpha_test=0.25, marginal_y_prob=0.5, marginal_z_prob=0.5))
-# Setting: alpha train=0.25, alpha test=4.0 | Empirical probabilities for generated datasets:
-# +------------+-----------------+-----------------+------------------+
-# |  P(Y=1|Z)  | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
-# +------------+-----------------+-----------------+------------------+
-# |   Train    |    0.80 (192)   |    0.20 (48)    |       480        |
-# | Validation |    0.80 (48)    |    0.20 (12)    |       120        |
-# |    Test    |    0.20 (30)    |    0.80 (120)   |       300        |
-# +------------+-----------------+-----------------+------------------+
-```
-If test_alphas is not provided in `cf_split_fixed_train`, the function generates a sequence of test alphas automatically.
-
-```python
-train_df, val_df, test_series = cf_split_fixed_train(
-    data_name="shac",
-    alpha_train=alpha_train,
-    alpha_test=None,
-    test_size=300,
-    pz=0.5,
-    py=0.5,
-    num_test_alphas=20,
-    random_state=2025,
-    validation_size=120,
-    min_samples=1,
-    verbose=True,
-)
-```
-
-## Run the model (TODO)
-
-```python
-from decon_dtn_toolkit.models.statistical.backdoor import BackDoorAdjust
-model = BackDoorAdjust(
-    label="target",
-    domain_col="confounder",
-    txt_col="text",
-    transform="Sentence-BERT",
-)
-
-model.train_and_debias(train_df, backdoor=False)
-```
-
-## Evaluation (TODO)
-```python
-from decon_dtn_toolkit.evaluation.shift_eval import ShiftEval
-evaluator = ShiftEval(
-    model = model,
-    label_col="target",
-    confounder_col="confounder"
-)
-
-print(evaluator.eval(test_series, output_figs=True))
-
-```
-
 ## Unittest
 ```bash
 python -m unittest discover
 ```
 
-## Benchmark various methods
-Experimental setting: 
-- dataset: SHAC
-- $\alpha_{train}$: 0.25
-- testsize: 300
-![Benchmark on SHAC](assets/shift_eval.png)
 
 
 ## Acknowledgement
@@ -226,11 +144,3 @@ This project is built upon
 - [WILDS](https://github.com/p-lambda/wilds) - A benchmark of in-the-wild distribution shifts spanning diverse data modalities and applications - MIT license
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
 
-## Key Contributors (listed alphabetically)
-Trevor Cohen
-
-Xiruo Ding
-
-Yongsen Tan
-
-Zhecheng Sheng
