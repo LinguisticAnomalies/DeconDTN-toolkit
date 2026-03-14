@@ -57,14 +57,14 @@ The [**currently available datasets**](./DeconT/data/) are:
 ## Installation
 
 ### Prerequisites
-- Python 3.9 or higher
+- Ubuntu 18.04 or higher
+- CUDA 12.1 or higher
+- Python 3.10 or higher
 - pip (Python package installer)
 
 ### Quick Start (Beta)
 ```bash
-pip install --index-url https://test.pypi.org/simple/ \
-            --extra-index-url https://pypi.org/simple/ \
-            decon-dtn-toolkit
+pip install decon-dtn-toolkit
 ```
 
 ### Options
@@ -222,7 +222,7 @@ Experimental setting:
 
 ## Acknowledgement
 This project is built upon
-- [DomainBed](https://github.com/facebookresearch/DomainBed) - A PyTorch suite containing benchmark datasets and algorithms for domain generalization - MIT license
+- [DomainBed](https://github.com/facebookresearch/DomainBed) - A PyTorch suite containing benchmark datasets and algorithms for domain generalization in computer vision - MIT license
 - [WILDS](https://github.com/p-lambda/wilds) - A benchmark of in-the-wild distribution shifts spanning diverse data modalities and applications - MIT license
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
 
