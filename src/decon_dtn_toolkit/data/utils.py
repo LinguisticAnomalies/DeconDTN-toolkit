@@ -103,7 +103,7 @@ def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, Lis
         p_z1_test = calc_conditional_prob(test_df, 1, label_col, domain_col)
         p_z0_test = calc_conditional_prob(test_df, 0, label_col, domain_col)
         alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float('inf')
-        table.add_row([f"Test (alpha test={alpha_test:.2f})", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
+        table.add_row([f"Test (alpha test={np.log10(alpha_test):.2f})", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
     
     print(rf"Distribution of Generated Datasets:")
     print(table)
@@ -800,10 +800,10 @@ def preprocess_subpopbench_mimic_note(root):
             if (i[0] <= age < i[1]) or (c == len(bins) - 1 and age == i[1]):
                 return f'{i[0]}-{i[1]}'
     
-    adm = pd.read_csv(root + 'ADMISSIONS.csv')
-    pat = pd.read_csv(root + 'PATIENTS.csv')
-    ie = pd.read_csv(root + 'ICUSTAYS.csv')
-    ne = pd.read_csv(root + 'NOTEEVENTS.csv')
+    adm = pd.read_csv(os.path.join(root, 'ADMISSIONS.csv'))
+    pat = pd.read_csv(os.path.join(root, 'PATIENTS.csv'))
+    ie = pd.read_csv(os.path.join(root, 'ICUSTAYS.csv'))
+    ne = pd.read_csv(os.path.join(root, 'NOTEEVENTS.csv'))
 
     adm.columns = [c.lower() for c in adm.columns]
     pat.columns = [c.lower() for c in pat.columns]
@@ -844,7 +844,7 @@ def preprocess_subpopbench_mimic_note(root):
     # 7. Final Selection and Ordering
     cols_to_keep = [
         'subject_id', 'hadm_id', 'icustay_id', 'gender', 'admittime', 'dischtime', 
-        'diagnosis', 'los_hospital', 'age', 'ethnicity', 'admission_type', 
+        'diagnosis', 'los_hospital', 'age', 'ethnicity', 'admission_type', 'admission_location', 
         'insurance', 'mort_hosp', 'mort_icu', 'mort_oneyr', 'hospstay_seq', 
         'first_hosp_stay', 'intime', 'outtime', 'first_careunit', 'los_icu', 
         'icustay_seq', 'first_icu_stay'
@@ -905,7 +905,6 @@ def preprocess_subpopbench_mimic_note(root):
     notes48 = df.sort_values(['subject_id', 'hadm_id', 'icustay_id'])
     output_df = notes48.merge(den, on=['subject_id', 'hadm_id', 'icustay_id'], how='inner')
     output_df['age_group'] = output_df.age.apply(bin_age)
-    output_df.to_csv(root + 'subpopbench_mimicnote.csv')
     return output_df
 
 def load_civilcomments(root):

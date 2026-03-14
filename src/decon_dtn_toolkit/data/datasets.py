@@ -516,7 +516,31 @@ class MIMIC_III_SubpopBench(ProvenanceShiftDataset):
         if not os.path.exists(data_dir):
             logger.info("Preprocessing MIMIC-III-SubpopBench")
             mimic_iii = utils.preprocess_subpopbench_mimic_note(root)
+            mimic_iii.to_csv(os.path.join(root, 'subpopbench_mimicnote.csv'))
         else:
             mimic_iii = pd.read_csv(data_dir)
         mimic_iii["gender"] = mimic_iii["gender"].apply(lambda x: x== "M").astype(int)
+        return mimic_iii
+    
+class MIMIC_III_Location(ProvenanceShiftDataset):
+    def __init__(self, text_col: str = 'chartext', attribute_col: str = 'admission_location', label_col: str = 'mort_hosp', id_col: str = 'subject_id', **kwargs):
+        self.input_shape = 1
+        self.num_classes = 2
+        self.kwargs = kwargs
+        super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
+
+    def _process(self, **kwargs):
+        root = kwargs["root"]
+        if not os.path.exists(root):
+            raise FileExistsError
+        data_dir = os.path.join(root, 'mimicnote_location.csv')
+        if not os.path.exists(data_dir):
+            logger.info("Preprocessing MIMIC-III-Location")
+            mimic_iii = utils.preprocess_subpopbench_mimic_note(root)
+            mimic_iii = mimic_iii[mimic_iii["admission_location"].isin(["EMERGENCY ROOM ADMIT", "PHYS REFERRAL/NORMAL DELI"])]
+            mimic_iii.to_csv(os.path.join(root, 'mimicnote_location.csv'))
+        else:
+            mimic_iii = pd.read_csv(data_dir)
+        
+        mimic_iii["admission_location"] = mimic_iii["admission_location"].apply(lambda x: x== "PHYS REFERRAL/NORMAL DELI").astype(int)
         return mimic_iii
