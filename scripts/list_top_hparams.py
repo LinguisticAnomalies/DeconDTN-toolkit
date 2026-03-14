@@ -198,7 +198,8 @@ IGNORE_LIST = [
 
 DATASETS_TO_TEXT = {
     "Amazon_Reviews_2018": "AmazonReviews",
-    "MIMIC_III_SubpopBench": "MIMICIII"
+    "MIMIC_III_SubpopBench": "MIMICIII_SubpopBench",
+    "MIMIC_III_Location": "MIMICIII_Location"
 }
 
 
