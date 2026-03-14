@@ -1,45 +1,17 @@
-from decon_dtn_toolkit.evaluation.shift_eval import ShiftEval
-from decon_dtn_toolkit.models.filters.weights_filter import DualFilter
 from decon_dtn_toolkit.models.trainer import TrainConfig, Trainer
 import argparse
 from decon_dtn_toolkit.data import datasets
 
 
 def main(args):
-    alpha_train = 0.25
     if args.dataset in vars(datasets):
         dataset = vars(datasets)[args.dataset](**vars(args))
     else:
         raise NotImplementedError
 
-    if args.algorithm == "dual_filter":
-        train_df, val_df, test_df, test_ids = dataset.alpha_split(
-                                                    train_size=args.train_size,
-                                                    validation_size=args.validation_size,
-                                                    test_size=args.test_size,
-                                                    n_test_env=args.n_test_env,
-                                                    alpha_train=args.alpha_train,
-                                                    alpha_test=args.alpha_test,
-                                                    pz=args.pz,
-                                                    py=args.py,
-                                                    random_state=args.trial_seed,
-                                                    )
-        model = DualFilter("bert-base-uncased")
-        model.train_and_debias(train_df, val_df, num_epochs=1,
-                               mask_ratio=0.15, mask_type='A')
-        evaluator = ShiftEval(
-            model=model,
-            label_col=dataset.label_col,
-            confounder_col=dataset.attribute_col,
-            alpha_train=alpha_train
-        )
-        print(evaluator.eval(test_df, test_ids, output_figs=False))
-
-    else:
-        config = TrainConfig(**vars(args))
-        model = Trainer(dataset=dataset, config=config)
-        model.train()
-
+    config = TrainConfig(**vars(args))
+    model = Trainer(dataset=dataset, config=config)
+    model.train()
 
 
 if __name__ == "__main__":
