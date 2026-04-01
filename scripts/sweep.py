@@ -19,10 +19,9 @@ from typing import List, Dict
 import numpy as np
 import torch
 
-from decon_dtn_toolkit.data import datasets
-from decon_dtn_toolkit.models import hparams_registry
-from decon_dtn_toolkit.models import algorithms
-from decon_dtn_toolkit.models import misc
+from decon_dtn_toolkit import datasets
+from decon_dtn_toolkit import algorithms
+from decon_dtn_toolkit.utils import misc
 import subprocess
 
 import tqdm

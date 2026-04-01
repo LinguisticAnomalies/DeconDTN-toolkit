@@ -4,8 +4,8 @@ import pandas as pd
 import torch.nn.functional as F
 import torch.nn as nn
 import torch.autograd as autograd
-import decon_dtn_toolkit.models.networks as networks
-from decon_dtn_toolkit.models import misc
+from decon_dtn_toolkit import networks
+from decon_dtn_toolkit.utils import alg_utils
 import copy
 from transformers import get_scheduler
 from typing import Dict
@@ -30,7 +30,8 @@ ALGORITHMS = [
     "LfF",
     "JTT",
     "DFR",
-    "Backdoor",
+    # "Backdoor",
+    "DualFilter"
 ]
 
 
@@ -104,6 +105,14 @@ class ERM(Algorithm):
         return self.network(x)
 
 
+class ERM_Single_Batch(ERM):
+    """Up Sampling"""
+
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(ERM_Single_Batch, self).__init__(input_shape, num_classes, num_domains,
+                                               hparams)
+
+
 class UpSampling(ERM):
     """Up Sampling"""
 
@@ -152,8 +161,8 @@ class Fish(Algorithm):
             self.optimizer_inner.load_state_dict(self.optimizer_inner_state)
 
     def fish(self, meta_weights, inner_weights, lr_meta):
-        meta_weights = misc.ParamDict(meta_weights)
-        inner_weights = misc.ParamDict(inner_weights)
+        meta_weights = alg_utils.ParamDict(meta_weights)
+        inner_weights = alg_utils.ParamDict(inner_weights)
         meta_weights += lr_meta * (inner_weights - meta_weights)
         return meta_weights
 
@@ -364,7 +373,7 @@ class Mixup(ERM):
             tmp.append((embedding, minibatch[1]))
         minibatches = tmp
 
-        for (xi, yi), (xj, yj) in misc.random_pairs_of_minibatches(minibatches):
+        for (xi, yi), (xj, yj) in alg_utils.random_pairs_of_minibatches(minibatches):
             lam = np.random.beta(self.hparams["mixup_alpha"],
                                  self.hparams["mixup_alpha"])
 
@@ -1106,86 +1115,81 @@ class LfF(Algorithm):
 
 
 class Backdoor(Algorithm):
-    """
-    Backdoor Adjustment
-    """
-
     def __init__(self, input_shape, num_classes, num_domains, hparams):
         super(Backdoor, self).__init__(input_shape, num_classes, num_domains,
-                                  hparams)
+                                       hparams)
+        self.num_domains = num_domains
+        self.num_classes = num_classes
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
-        self.clf_label = networks.Classifier(
-            self.featurizer.n_outputs + self.hparams['emb_dim'],
+        for name, param in self.featurizer.named_parameters():
+            param.requires_grad = False
+        self.classifier = networks.Classifier(
+            self.featurizer.n_outputs + self.num_domains,
             num_classes,
-            self.hparams['nonlinear_classifier'])
-        self.clf_domain = networks.MLP(self.featurizer.n_outputs,
-                                          num_domains, self.hparams)
-        self.domain_embedding = nn.Embedding(num_domains, self.hparams['emb_dim'])
+            False
+        )
+        self.optimizer = torch.optim.Adam(
+            self.classifier.parameters(),
+            # lr=hparams["lr"],
+            lr=1e-4,
+            weight_decay=self.hparams['weight_decay']
+        )
 
-        self.clf_d_opt = torch.optim.Adam(
-            (list(self.clf_domain.parameters())),
-            lr=self.hparams["lr_d"],
-            weight_decay=self.hparams['weight_decay_d'],
-            betas=(self.hparams['beta1'], 0.9))
-
-        self.clf_y_opt = torch.optim.Adam(
-            (list(self.featurizer.parameters()) +
-                list(self.clf_label.parameters())+
-                list(self.domain_embedding.parameters())),
-            lr=self.hparams["lr_g"],
-            weight_decay=self.hparams['weight_decay_g'],
-            betas=(self.hparams['beta1'], 0.9))
-        
-        self.steps = 0
+        self.v = hparams["v"]
+        self.pz = [1 - hparams["pz"], hparams["pz"]]
+        self.reg = hparams["reg"]
 
     def update(self, minibatches):
         device = "cuda" if minibatches[0][0].is_cuda else "cpu"
-        self.steps += 1
         all_x = torch.cat([x for x, y in minibatches])
         all_y = torch.cat([y for x, y in minibatches])
-        all_z = self.featurizer(all_x)
-        logits_d = self.clf_domain(all_z)
         all_d = torch.cat([
             torch.full((x.shape[0],), i, dtype=torch.int64, device=device)
             for i, (x, y) in enumerate(minibatches)
         ])
-        loss_d = F.cross_entropy(logits_d, all_d)
 
-        d_steps_per_g = self.hparams['d_steps_per_g_step']
-        if (self.steps % (1+d_steps_per_g) < d_steps_per_g):
-            self.clf_d_opt.zero_grad()
-            loss_d.backward()
-            self.clf_d_opt.step()
-            return {'loss_d': loss_d.item()}
-        else:
-            weights = F.softmax(logits_d, dim=-1)
-            domain_emd_weighted = torch.matmul(weights, self.domain_embedding.weight)
-            all_preds = self.clf_label(torch.concat([all_z, domain_emd_weighted], dim=1))
-            loss_y = F.cross_entropy(all_preds, all_y)
-            self.clf_d_opt.zero_grad()
-            self.clf_y_opt.zero_grad()
-            loss_y.backward()
-            self.clf_y_opt.step()
-            return {'loss_y': loss_y.item()}
+        all_d_onehot = F.one_hot(
+            all_d, num_classes=len(minibatches)).to(torch.float32)
+        domain_emd = all_d_onehot * self.v
+
+        all_z = self.featurizer(all_x)
+        input_concated = torch.cat([all_z, domain_emd], dim=1)
+
+        logits = self.classifier(input_concated)
+        loss = F.cross_entropy(logits, all_y)
+        penalty = self.reg * \
+            torch.norm(self.classifier.weight, 1)
+        loss += penalty
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+
+        return {"loss": loss.item(), "penalty": penalty.item()}
 
     def predict(self, x):
         all_z = self.featurizer(x)
-        logits_d = self.clf_domain(all_z)
-        weights = F.softmax(logits_d, dim=-1)
-        domain_emd_weighted = torch.matmul(weights, self.domain_embedding.weight)
-        logits = self.clf_label(torch.concat([all_z, domain_emd_weighted], dim=1))
-        return logits
-    
+        probs = torch.zeros(len(all_z), self.num_classes).to(x.device)
+
+        for i in range(self.num_domains):
+            domain_emd_i = torch.zeros(
+                len(all_z), self.num_domains).to(x.device)
+            domain_emd_i[:, i] = self.v
+            probs_i = self.classifier(torch.cat([all_z, domain_emd_i], dim=1))
+            probs += probs_i * self.pz[i]
+
+        return probs
+
 
 class DualFilter(Algorithm):
     def __init__(self, input_shape, num_classes, num_domains, hparams):
         super(DualFilter, self).__init__(input_shape, num_classes, num_domains,
-                                  hparams)
+                                         hparams)
         self.step = 0
         self.switch_step = int(0.5 * hparams['steps'])
         self.hparams = hparams
 
-        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.device = torch.device(
+            "cuda" if torch.cuda.is_available() else "cpu")
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
@@ -1193,16 +1197,20 @@ class DualFilter(Algorithm):
             self.hparams['nonlinear_classifier'])
         self.reference_model = torch.nn.Sequential(OrderedDict(
             [
-                ("featurizer", self.featurizer), 
+                ("featurizer", self.featurizer),
                 ("classifier", self.classifier)
             ]))
-        
-        self.tracked_layers = misc.track_layers(self.reference_model, emb=self.hparams['mask_emb'], classifier=self.hparams['mask_clf'])
-        self.reference_w = {name: param.data.to(self.device) for name, param in self.reference_model.named_parameters() if name in self.tracked_layers}
-        
+
+        self.tracked_layers = alg_utils.track_layers(
+            self.reference_model, emb=self.hparams['mask_emb'], classifier=self.hparams['mask_clf'])
+        self.reference_w = {name: param.data.to(
+            self.device) for name, param in self.reference_model.named_parameters() if name in self.tracked_layers}
+
         self.ft_model = copy.deepcopy(self.reference_model).to(self.device)
-        self.cum_delta = {name: torch.zeros_like(weight).to(self.device) for name, weight in self.reference_w.items()}
-        self.optimizer = torch.optim.AdamW(self.ft_model.parameters(), lr=self.hparams["lr"])
+        self.cum_delta = {name: torch.zeros_like(weight).to(
+            self.device) for name, weight in self.reference_w.items()}
+        self.optimizer = torch.optim.AdamW(
+            self.ft_model.parameters(), lr=self.hparams["lr"])
         self.lr_scheduler = get_scheduler(
             "linear",
             optimizer=self.optimizer,
@@ -1216,43 +1224,45 @@ class DualFilter(Algorithm):
                 if name in self.reference_w:
                     weights = param.data.clone().detach()
                     delta = weights - self.reference_w[name]
-                    if torch.max(torch.abs(delta)) > 0: # only track non-zero changes
+                    if torch.max(torch.abs(delta)) > 0:  # only track non-zero changes
                         # normalized weight update for single batch
-                        cum_delta[name] += torch.abs(delta)/torch.abs(delta).max()
+                        cum_delta[name] += torch.abs(delta) / \
+                            torch.abs(delta).max()
                         self.reference_w[name] = weights
         return cum_delta
-    
-    def _binarize(self, 
-                    cum_delta: Dict[str, torch.Tensor], 
-                    mask_threshold: float, 
-                    bins: int = 1000) -> Dict[str, torch.Tensor]:
+
+    def _binarize(self,
+                  cum_delta: Dict[str, torch.Tensor],
+                  mask_threshold: float,
+                  bins: int = 1000) -> Dict[str, torch.Tensor]:
         """Binarize cumulative delta weights based on threshold"""
-        assert 0 < mask_threshold and mask_threshold <= 1 
+        assert 0 < mask_threshold and mask_threshold <= 1
         all_min = min(d.min() for d in cum_delta.values())
         all_max = max(d.max() for d in cum_delta.values())
-        
+
         # build a global histogram
         hist = torch.zeros(bins, device=self.device)
         for v in cum_delta.values():
             h = torch.histc(v, bins=bins, min=all_min, max=all_max)
             hist += h
-            
+
         # find the bin that corresponds to the (1 - mask_ratio) quantile
         cum_sum = torch.cumsum(hist, dim=0)
         target_count = cum_sum[-1] * (1 - mask_threshold)
         bin_idx = torch.searchsorted(cum_sum, target_count)
-        
+
         # convert bin index back to a threshold value
         threshold = all_min + (bin_idx / bins) * (all_max - all_min)
-        
+
         return {k: (v > threshold).to(v.dtype) for k, v in cum_delta.items()}
-    
+
     def update(self, minibatches):
         all_x = torch.cat([x for x, y in minibatches])
-        
+
         if self.step < self.switch_step:
             all_d = torch.cat([
-                torch.full((x.shape[0],), i, dtype=torch.int64, device=self.device)
+                torch.full((x.shape[0],), i,
+                           dtype=torch.int64, device=self.device)
                 for i, (x, y) in enumerate(minibatches)
             ])
             logits_d = self.ft_model(all_x)
@@ -1263,9 +1273,12 @@ class DualFilter(Algorithm):
                 # checkpointing cum_delta_c
                 self.cum_delta_c = copy.deepcopy(self.cum_delta)
                 # reinitalize
-                self.ft_model = copy.deepcopy(self.reference_model).to(self.device)
-                self.cum_delta = {name: torch.zeros_like(weight).to(self.device) for name, weight in self.reference_w.items()}
-                self.optimizer = torch.optim.AdamW(self.ft_model.parameters(), lr=self.hparams["lr"])
+                self.ft_model = copy.deepcopy(
+                    self.reference_model).to(self.device)
+                self.cum_delta = {name: torch.zeros_like(weight).to(
+                    self.device) for name, weight in self.reference_w.items()}
+                self.optimizer = torch.optim.AdamW(
+                    self.ft_model.parameters(), lr=self.hparams["lr"])
                 self.lr_scheduler = get_scheduler(
                     "linear",
                     optimizer=self.optimizer,
@@ -1280,7 +1293,8 @@ class DualFilter(Algorithm):
         self.lr_scheduler.step()
 
         self.cum_delta = self._update_cum_delta(self.ft_model, self.cum_delta)
-        all_elements = torch.cat([v.flatten() for v in self.cum_delta.values()])
+        all_elements = torch.cat([v.flatten()
+                                 for v in self.cum_delta.values()])
         delta_mean = all_elements.mean()
 
         if self.step >= self.switch_step:
@@ -1292,7 +1306,7 @@ class DualFilter(Algorithm):
         mask_threshold = self.hparams["mask_threshold"]
         mask_type = self.hparams["mask_type"]
         ablat_rate = self.hparams["ablat_rate"]
-        
+
         mask_dict: Dict[str, torch.Tensor] = {}
 
         # get binarized delta weights
@@ -1311,7 +1325,7 @@ class DualFilter(Algorithm):
                 mask = wp == 1.
             else:
                 raise ValueError(f"Invalid mask type: {mask_type}")
-            
+
             mask_dict[kp] = ~mask  # Inverts mask (1 -> 0, 0 -> 1)
             mask_dict[kp][mask_dict[kp] == 0.] = ablat_rate
 
@@ -1322,7 +1336,7 @@ class DualFilter(Algorithm):
                     mask_layer = mask_dict[name].to(self.device)
                     param.mul_(mask_layer)
         return
-    
+
     def predict(self, x):
         if self.step > self.switch_step:
             return self.ft_model_masked(x)

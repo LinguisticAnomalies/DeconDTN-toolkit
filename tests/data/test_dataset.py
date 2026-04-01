@@ -1,4 +1,4 @@
-from decon_dtn_toolkit.data import datasets
+from decon_dtn_toolkit import datasets
 import unittest
 from parameterized import parameterized
 import tests.utils as utils

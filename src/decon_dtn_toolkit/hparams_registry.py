@@ -1,6 +1,6 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
 import numpy as np
-from decon_dtn_toolkit.models import misc
+from decon_dtn_toolkit.utils import misc
 
 
 def _define_hparam(hparams, hparam_name, default_val, random_val_fn):
@@ -18,7 +18,7 @@ def _hparams(algorithm, dataset, random_seed):
     def _hparam(name, default_val, random_val_fn):
         """Define a hyperparameter. random_val_fn takes a RandomState and
         returns a random hyperparameter value."""
-        assert(name not in hparams)
+        assert (name not in hparams)
         random_state = np.random.RandomState(
             misc.seed_hash(random_seed, name)
         )
@@ -38,7 +38,7 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('mlp_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
 
     elif algorithm == 'Fish':
-        _hparam('meta_lr', 0.5, lambda r:r.choice([0.05, 0.1, 0.5]))
+        _hparam('meta_lr', 0.5, lambda r: r.choice([0.05, 0.1, 0.5]))
 
     elif algorithm == "IRM":
         _hparam('irm_lambda', 1e2, lambda r: 10**r.uniform(-1, 5))
@@ -52,7 +52,7 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('groupdro_eta', 1e-2, lambda r: 10**r.uniform(-3, -1))
 
     elif algorithm == "MMD" or algorithm == "CORAL" or algorithm == "CausIRL_CORAL" or algorithm == "CausIRL_MMD":
-        if dataset in ['SHAC']: 
+        if dataset in ['SHAC']:
             _hparam('mmd_gamma', 0.5, lambda r: 10**r.uniform(-1, 0))
         else:
             _hparam('mmd_gamma', 1., lambda r: 10**r.uniform(-1, 1))
@@ -71,7 +71,8 @@ def _hparams(algorithm, dataset, random_seed):
 
     elif algorithm == "Fishr":
         _hparam('lambda', 1000., lambda r: 10**r.uniform(1., 4.))
-        _hparam('penalty_anneal_iters', 1500, lambda r: int(r.uniform(0., 5000.)))
+        _hparam('penalty_anneal_iters', 1500,
+                lambda r: int(r.uniform(0., 5000.)))
         _hparam('ema', 0.95, lambda r: r.uniform(0.90, 0.99))
 
     elif algorithm == "TRM":
@@ -80,7 +81,8 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('groupdro_eta', 1e-2, lambda r: 10 ** r.uniform(-3, -1))
 
     elif algorithm == "CAD" or algorithm == "CondCAD":
-        _hparam('lmbda', 1e-1, lambda r: r.choice([1e-4, 1e-3, 1e-2, 1e-1, 1, 1e1, 1e2]))
+        _hparam('lmbda', 1e-1,
+                lambda r: r.choice([1e-4, 1e-3, 1e-2, 1e-1, 1, 1e1, 1e2]))
         _hparam('temperature', 0.1, lambda r: r.choice([0.05, 0.1]))
         _hparam('is_normalized', False, lambda r: False)
         _hparam('is_project', False, lambda r: False)
@@ -103,30 +105,24 @@ def _hparams(algorithm, dataset, random_seed):
     elif algorithm == 'LISA':
         _hparam('LISA_alpha', 2., lambda r: 10**r.uniform(-1, 1))
         _hparam('LISA_p_sel', 0.5, lambda r: r.uniform(0, 1))
-        _hparam('LISA_mixup_method', 'mixup', lambda r: r.choice(['mixup', 'cutmix']))
-    
+        _hparam('LISA_mixup_method', 'mixup',
+                lambda r: r.choice(['mixup', 'cutmix']))
+
     elif algorithm == 'JTT':
         _hparam('first_stage_step_frac', 0.5, lambda r: r.uniform(0.2, 0.8))
         _hparam('jtt_lambda', 10, lambda r: 10**r.uniform(0, 2.5))
-    
+
     elif algorithm == 'DFR':
         _hparam('first_stage_step_frac', 0.5, lambda r: r.uniform(0.2, 0.8))
         _hparam('dfr_reg', .1, lambda r: 10**r.uniform(-2, 0.5))
 
     elif algorithm == 'LfF':
         _hparam('LfF_q', 0.1, lambda r: r.uniform(0.05, 0.3))
-    
+
     elif algorithm == 'Backdoor':
-        _hparam('mlp_width', 256, lambda r: int(2 ** r.uniform(6, 10)))
-        _hparam('mlp_depth', 3, lambda r: int(r.choice([3, 4, 5])))
-        _hparam('mlp_dropout', 0., lambda r: r.choice([0., 0.1, 0.5]))
-        _hparam('d_steps_per_g_step', 1, lambda r: int(2**r.uniform(0, 3)))
-        _hparam('emb_dim', 32, lambda r: int(2**r.choice([3, 4, 5])))
-        _hparam('lr_g', 5e-5, lambda r: 10**r.uniform(-5, -3.5))
-        _hparam('lr_d', 5e-5, lambda r: 10**r.uniform(-5, -3.5))
-        _hparam('weight_decay_g', 0., lambda r: 10**r.uniform(-6, -2))
-        _hparam('weight_decay_d', 0., lambda r: 10**r.uniform(-6, -2))
-        _hparam('beta1', 0.5, lambda r: r.choice([0., 0.5]))
+        _hparam('v', 10, lambda r: float(
+            r.choice([-10, -1, -0.1, 0.1, 1, 10])))
+        _hparam('reg', 0.01, lambda r: 10**r.uniform(-4, -2))
 
     elif algorithm == 'DualFilter':
         _hparam('mask_threshold', 0.5, lambda r: r.uniform(0.5, 0.9))
@@ -144,7 +140,7 @@ def _hparams(algorithm, dataset, random_seed):
     # Fix bs and classifier
     _hparam('batch_size', 32, lambda r: int(r.choice([32, 32])))
     _hparam('nonlinear_classifier', False,
-        lambda r: bool(r.choice([False, False])))
+            lambda r: bool(r.choice([False, False])))
 
     if algorithm in ['DANN', 'CDANN']:
         _hparam('lr_g', 5e-5, lambda r: 10**r.uniform(-5, -3.5))
@@ -154,7 +150,6 @@ def _hparams(algorithm, dataset, random_seed):
 
     if algorithm in ['DANN', 'CDANN']:
         _hparam('weight_decay_g', 0., lambda r: 10**r.uniform(-6, -2))
-
 
     return hparams
 

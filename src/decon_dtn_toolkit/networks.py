@@ -4,6 +4,7 @@ import torch.nn.functional as F
 from transformers import AutoModel
 import copy
 
+
 def Classifier(in_features, out_features, is_nonlinear=False):
     if is_nonlinear:
         return torch.nn.Sequential(
@@ -15,15 +16,18 @@ def Classifier(in_features, out_features, is_nonlinear=False):
     else:
         return torch.nn.Linear(in_features, out_features)
 
+
 def Featurizer(input_shape, hparams):
     """Auto-select an appropriate featurizer for the given input shape."""
     if input_shape == 1:
         return TextEncoder(hparams["model_id"])
     elif input_shape == 2:
         return TextEncoder_NLI(hparams["model_id"])
-    
+
+
 class MLP(nn.Module):
     """Just  an MLP"""
+
     def __init__(self, n_inputs, n_outputs, hparams):
         super(MLP, self).__init__()
         self.input = nn.Linear(n_inputs, hparams['mlp_width'])
@@ -33,7 +37,7 @@ class MLP(nn.Module):
             for _ in range(hparams['mlp_depth']-2)])
         self.output = nn.Linear(hparams['mlp_width'], n_outputs)
         self.n_outputs = n_outputs
-        self.activation = nn.Identity() # for URM; does not affect other algorithms
+        self.activation = nn.Identity()  # for URM; does not affect other algorithms
 
     def forward(self, x):
         x = self.input(x)
@@ -44,9 +48,10 @@ class MLP(nn.Module):
             x = self.dropout(x)
             x = F.relu(x)
         x = self.output(x)
-        x = self.activation(x) # for URM; does not affect other algorithms
+        x = self.activation(x)  # for URM; does not affect other algorithms
         return x
-    
+
+
 class TextEncoder(torch.nn.Module):
     """Text encoder with Mean Pooling"""
 
@@ -56,8 +61,10 @@ class TextEncoder(torch.nn.Module):
         self.n_outputs = self.encoder.config.hidden_size
 
     def mean_pooling(self, model_output, attention_mask):
-        token_embeddings = model_output[0] #First element of model_output contains all token embeddings
-        input_mask_expanded = attention_mask.unsqueeze(-1).expand(token_embeddings.size()).float()
+        # First element of model_output contains all token embeddings
+        token_embeddings = model_output[0]
+        input_mask_expanded = attention_mask.unsqueeze(
+            -1).expand(token_embeddings.size()).float()
         return torch.sum(token_embeddings * input_mask_expanded, 1) / torch.clamp(input_mask_expanded.sum(1), min=1e-9)
 
     def forward(self, x):
@@ -68,7 +75,7 @@ class TextEncoder(torch.nn.Module):
         }
         output = self.encoder(**inputs)
         if hasattr(output, 'pooler_output'):
-            return output['pooler_output']
+            return output.last_hidden_state[:, 0, :]
         else:
             # Perform pooling
             pooler_output = self.mean_pooling(output, inputs['attention_mask'])
@@ -81,7 +88,8 @@ class TextEncoder_NLI(TextEncoder):
     """TextEncoder for Natural Language Inference"""
 
     def __init__(self, hparams):
-        super(TextEncoder_NLI, self).__init__(model_id='sentence-transformers/all-MiniLM-L6-v2')
+        super(TextEncoder_NLI, self).__init__(
+            model_id='sentence-transformers/all-MiniLM-L6-v2')
         self.n_outputs = self.encoder.config.hidden_size * 4
 
     def forward(self, x):
@@ -90,7 +98,8 @@ class TextEncoder_NLI(TextEncoder):
         hypothesis_embedding = super().forward(x[:, 1, :, :])
         difference = premise_embedding - hypothesis_embedding
         product = premise_embedding * hypothesis_embedding
-        embeddings = torch.cat([premise_embedding, hypothesis_embedding, difference, product], dim=-1)
+        embeddings = torch.cat(
+            [premise_embedding, hypothesis_embedding, difference, product], dim=-1)
         return embeddings
 
 

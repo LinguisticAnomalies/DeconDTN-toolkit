@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from typing import Union, List, Tuple, Optional
-from decon_dtn_toolkit.data import utils
+from decon_dtn_toolkit.utils import data_utils
 import random
 import json
 import logging
@@ -51,7 +51,7 @@ class ProvenanceShiftDataset:
             self.data = data
         else:
             self.data = self._process(**kwargs)
-        
+
         assert isinstance(self.data, pd.DataFrame)
         assert self.text_col
         assert self.label_col
@@ -75,12 +75,12 @@ class ProvenanceShiftDataset:
 
     @property
     def attribute_label_cnt(self) -> np.array:
-        return utils.get_attribute_label_cnt(self.data, self.attribute_col, self.label_col, self.n_attribute, self.n_label)
+        return data_utils.get_attribute_label_cnt(self.data, self.attribute_col, self.label_col, self.n_attribute, self.n_label)
 
     @property
     def alpha(self):
         # alpha[i][j]=P(Y=i|Z=j)/P(Y=i|Z!=j)
-        return utils.get_alpha(self.data, self.attribute_col, self.label_col)
+        return data_utils.get_alpha(self.data, self.attribute_col, self.label_col)
 
     @property
     def alpha_binary(self) -> List:
@@ -89,11 +89,11 @@ class ProvenanceShiftDataset:
 
     @property
     def alpha_lower_bound(self):
-        return utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[0]
+        return data_utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[0]
 
     @property
     def alpha_upper_bound(self):
-        return utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[1]
+        return data_utils.get_alpha_boundary(self.py, self.pz, self.alpha_empirical_min, self.alpha_empirical_max)[1]
 
     def alpha_split(self,
                     train_size: Union[int, float] = 0.7,
@@ -169,11 +169,11 @@ class ProvenanceShiftDataset:
             logger.info(f"Train: %d | Validation: %d | Test | %d" %
                         (train_size, validation_size, test_size))
             # Train-test split
-            train_df, remain_df = utils.split(
+            train_df, remain_df = data_utils.split(
                 self.data, train_size, id_col)
-            val_df, remain_df = utils.split(
+            val_df, remain_df = data_utils.split(
                 remain_df, validation_size, id_col)
-            test_df, _ = utils.split(
+            test_df, _ = data_utils.split(
                 remain_df, test_size, id_col)
             # ID Sanity check
             if id_col is not None:
@@ -182,7 +182,7 @@ class ProvenanceShiftDataset:
                 assert not val_df[id_col].isin(test_df[id_col]).any()
                 logger.info(f"Pass ID Sanity Check")
             if verbose:
-                utils.print_pretty_table(train_df=train_df, test_dfs=test_df, val_df=val_df,
+                data_utils.print_pretty_table(train_df=train_df, test_dfs=test_df, val_df=val_df,
                                          label_col=self.label_col, domain_col=self.attribute_col)
             return train_df, val_df, test_df
 
@@ -207,9 +207,9 @@ class ProvenanceShiftDataset:
                         alpha_train)
 
         if alpha_test is None:
-            alpha_lower_bound = utils.get_alpha_boundary(
+            alpha_lower_bound = data_utils.get_alpha_boundary(
                 py, pz, self.alpha_empirical_min, self.alpha_empirical_max)[0]
-            alpha_upper_bound = utils.get_alpha_boundary(
+            alpha_upper_bound = data_utils.get_alpha_boundary(
                 py, pz, self.alpha_empirical_min, self.alpha_empirical_max)[1]
             alpha_test_log = np.linspace(np.log10(alpha_lower_bound), np.log10(
                 alpha_upper_bound), num=n_test_env, endpoint=True)
@@ -219,10 +219,10 @@ class ProvenanceShiftDataset:
                 "Sampling the Test Data with Alpha Values [" + alpha_test_str + "]")
 
         # Get the joint distributions of alpha values
-        train_joint_distributions = utils.alpha_to_joint_distribution(
+        train_joint_distributions = data_utils.alpha_to_joint_distribution(
             alpha_train, py, pz)
         test_joint_distributions = np.array(
-            [utils.alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
+            [data_utils.alpha_to_joint_distribution(alpha, py, pz) for alpha in alpha_test])
 
         # calculate the mimimal sample size for each P[i][j]
         # [n_test_env, n_attribute, n_label]
@@ -246,10 +246,11 @@ class ProvenanceShiftDataset:
         # Consider IDs in sample size calculation
         # A NP-hard problem
         if id_col:
-            pivot_df, count_cols = utils.create_id_grouped_count_matrix(
+            pivot_df, count_cols = data_utils.create_id_grouped_count_matrix(
                 df=self.data, id_col=id_col, attr_col=attribute_col, label_col=label_col)
-            targets = np.array([minimal_required_samples_train, minimal_required_samples_val, minimal_required_samples_test], dtype=int).reshape(3, -1)
-            shrink_ratio = utils.find_maximum_shrinkage_ratio(
+            targets = np.array([minimal_required_samples_train, minimal_required_samples_val,
+                               minimal_required_samples_test], dtype=int).reshape(3, -1)
+            shrink_ratio = data_utils.find_maximum_shrinkage_ratio(
                 pivot_df, id_col, count_cols, targets, upBound=shrink_ratio, precision=0.1/len(self.data))
 
         if shrink_ratio < 1:
@@ -270,17 +271,18 @@ class ProvenanceShiftDataset:
         # If shrink_ratio < 1, limit the union size of ids in each subset for sample efficiency
         enable_prioritize_id = bool(shrink_ratio < 1) and id_col
 
-        train_df, remain_df = utils.sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
+        train_df, remain_df = data_utils.sampling(data=df, n=train_size, joint_distribution=train_joint_distributions,
                                              attribute_col=attribute_col, label_col=label_col, id_col=id_col, enable_prioritize_id=enable_prioritize_id)
-        val_df, remain_df = utils.sampling(data=remain_df, n=validation_size, joint_distribution=train_joint_distributions,
+        val_df, remain_df = data_utils.sampling(data=remain_df, n=validation_size, joint_distribution=train_joint_distributions,
                                            attribute_col=attribute_col, label_col=label_col, id_col=id_col, enable_prioritize_id=enable_prioritize_id)
         # Sampling on the same remain_df
         remain_df['test_id'] = np.arange(len(remain_df), dtype=int)
-        test_split = [utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
+        test_split = [data_utils.sampling(data=remain_df, n=test_size, joint_distribution=test_joint_distribution,
                                      attribute_col=attribute_col, label_col=label_col, id_col=id_col)[0] for test_joint_distribution in test_joint_distributions]
-        
+
         test_df = pd.concat(test_split).drop_duplicates()
-        id_to_iloc = pd.Series(np.arange(len(test_df)), index=test_df['test_id'])
+        id_to_iloc = pd.Series(np.arange(len(test_df)),
+                               index=test_df['test_id'])
         shift_samples_id = []
         for subset in test_split:
             iloc_ids = id_to_iloc.loc[subset['test_id']].to_numpy(dtype=int)
@@ -295,7 +297,7 @@ class ProvenanceShiftDataset:
             assert not val_df[id_col].isin(test_df[id_col]).any()
             logger.info(f"Pass ID Sanity Check")
         if verbose:
-            utils.print_pretty_table(train_df=train_df, test_dfs=test_df, test_ids=shift_samples_id, val_df=val_df,
+            data_utils.print_pretty_table(train_df=train_df, test_dfs=test_df, test_ids=shift_samples_id, val_df=val_df,
                                      label_col=self.label_col, domain_col=self.attribute_col)
         return train_df, val_df, test_df, shift_samples_id
 
@@ -313,7 +315,7 @@ class SHAC(ProvenanceShiftDataset):
 
     def _process(self, **kwargs):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        shac = utils.load_SHAC(base_dir=kwargs["root"])
+        shac = data_utils.load_SHAC(base_dir=kwargs["root"])
         shac = shac[['text', 'location', 'Drug']].fillna(False)
         shac.location = shac.location.apply(lambda x: 0 if x == 'uw' else 1)
         shac.Drug = shac.Drug.astype(int)
@@ -329,7 +331,7 @@ class SHAC_test(ProvenanceShiftDataset):
 
     def _process(self, **kwargs):
         # Define train_df, test_df, text_col, attribute_col, and label_col
-        (df_1, df_2), _, _ = utils.load_data("shac")
+        (df_1, df_2), _, _ = data_utils.load_data("shac")
         return pd.concat([df_1, df_2])
 
 
@@ -341,12 +343,12 @@ class HateSpeech(ProvenanceShiftDataset):
         super().__init__(text_col, attribute_col, label_col, id_col, **kwargs)
 
     def _load_process(self, root):
-        df_dynGen = utils.load_HateSpeech_dynGen(
+        df_dynGen = data_utils.load_HateSpeech_dynGen(
             file=os.path.join(
                 root, "Dynamically Generated Hate Dataset v0.2.3.csv"),
         )
 
-        df_wsf = utils.load_HateSpeech_wsf(
+        df_wsf = data_utils.load_HateSpeech_wsf(
             file=os.path.join(root, "hate-speech-dataset", "all_files"),
             annotation_file=os.path.join(
                 root, "hate-speech-dataset", "annotations_metadata.csv"),
@@ -358,7 +360,7 @@ class HateSpeech(ProvenanceShiftDataset):
         df = df.dropna().reset_index(drop=True)
         df['label'] = df['label'].astype(int).copy()
         df['domain'] = df['domain'].astype(int).copy()
-        
+
         return df
 
     def _process(self, **kwargs):
@@ -421,7 +423,8 @@ class Amazon_Reviews_2018(ProvenanceShiftDataset):
             df_merged['label'] = df_merged['overall'].apply(
                 lambda x: 1 if x > 3 else 0)
             df_merged.reset_index(inplace=True)
-            df_merged = df_merged[['reviewText', 'cloth', 'label', 'asin']].copy()
+            df_merged = df_merged[['reviewText',
+                                   'cloth', 'label', 'asin']].copy()
             df_merged.reset_index(drop=True)
             df_merged = df_merged.dropna()
             df_merged['reviewText'] = df_merged['reviewText'].astype('string')
@@ -446,7 +449,7 @@ class CivilComments(ProvenanceShiftDataset):
         data_dir = os.path.join(root, 'all_data_with_identities_wilds.csv')
         if not os.path.exists(data_dir):
             logger.info("Preprocessing CivilComments-WILDS")
-            civil = utils.load_augment_civilcomments(root)
+            civil = data_utils.load_augment_civilcomments(root)
         else:
             civil = pd.read_csv(data_dir)
         civil['article_id'] = (civil['article_id']).astype(int)
@@ -515,13 +518,15 @@ class MIMIC_III_SubpopBench(ProvenanceShiftDataset):
         data_dir = os.path.join(root, 'subpopbench_mimicnote.csv')
         if not os.path.exists(data_dir):
             logger.info("Preprocessing MIMIC-III-SubpopBench")
-            mimic_iii = utils.preprocess_subpopbench_mimic_note(root)
+            mimic_iii = data_utils.preprocess_subpopbench_mimic_note(root)
             mimic_iii.to_csv(os.path.join(root, 'subpopbench_mimicnote.csv'))
         else:
             mimic_iii = pd.read_csv(data_dir)
-        mimic_iii["gender"] = mimic_iii["gender"].apply(lambda x: x== "M").astype(int)
+        mimic_iii["gender"] = mimic_iii["gender"].apply(
+            lambda x: x == "M").astype(int)
         return mimic_iii
-    
+
+
 class MIMIC_III_Location(ProvenanceShiftDataset):
     def __init__(self, text_col: str = 'chartext', attribute_col: str = 'admission_location', label_col: str = 'mort_hosp', id_col: str = 'subject_id', **kwargs):
         self.input_shape = 1
@@ -536,11 +541,13 @@ class MIMIC_III_Location(ProvenanceShiftDataset):
         data_dir = os.path.join(root, 'mimicnote_location.csv')
         if not os.path.exists(data_dir):
             logger.info("Preprocessing MIMIC-III-Location")
-            mimic_iii = utils.preprocess_subpopbench_mimic_note(root)
-            mimic_iii = mimic_iii[mimic_iii["admission_location"].isin(["EMERGENCY ROOM ADMIT", "PHYS REFERRAL/NORMAL DELI"])]
+            mimic_iii = data_utils.preprocess_subpopbench_mimic_note(root)
+            mimic_iii = mimic_iii[mimic_iii["admission_location"].isin(
+                ["EMERGENCY ROOM ADMIT", "PHYS REFERRAL/NORMAL DELI"])]
             mimic_iii.to_csv(os.path.join(root, 'mimicnote_location.csv'))
         else:
             mimic_iii = pd.read_csv(data_dir)
-        
-        mimic_iii["admission_location"] = mimic_iii["admission_location"].apply(lambda x: x== "PHYS REFERRAL/NORMAL DELI").astype(int)
+
+        mimic_iii["admission_location"] = mimic_iii["admission_location"].apply(
+            lambda x: x == "PHYS REFERRAL/NORMAL DELI").astype(int)
         return mimic_iii

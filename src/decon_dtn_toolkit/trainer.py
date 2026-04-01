@@ -4,16 +4,15 @@ import torch
 from torch.utils.data import DataLoader
 import time
 import collections
-from dataclasses import dataclass, field
-import pandas as pd
-from typing import List, Optional
+from typing import List
 import random
 import numpy as np
 import sys
 import re
-from decon_dtn_toolkit.models import algorithms
-from decon_dtn_toolkit.models import misc, hparams_registry, dataset
-from decon_dtn_toolkit.data.datasets import ProvenanceShiftDataset
+from decon_dtn_toolkit import algorithms
+from decon_dtn_toolkit import hparams_registry
+from decon_dtn_toolkit.utils import train_utils, misc
+from decon_dtn_toolkit.datasets import ProvenanceShiftDataset
 import wandb
 
 
@@ -51,7 +50,7 @@ class TrainConfig(dict):
         # Merge user-provided values
         defaults.update(kwargs)
         super().__init__(defaults)
-        
+
     @property
     def input_shape(self):
         # no. input sentences
@@ -67,7 +66,8 @@ class TrainConfig(dict):
         try:
             return self[key]
         except KeyError:
-            raise AttributeError(f"'TrainConfig' object has no attribute '{key}'")
+            raise AttributeError(
+                f"'TrainConfig' object has no attribute '{key}'")
 
     def __setattr__(self, key, value):
         # Check if the key is already a property or a real class attribute
@@ -85,18 +85,18 @@ class Trainer():
         args = config
         hparams = json.loads(args.hparams)
         args['hparams'] = hparams
-        
+
         # Pass dataset info
         args.update({'text_col': dataset.text_col,
-                'label_col': dataset.label_col,
-                'domain_col': dataset.attribute_col,
-                'num_classes': dataset.n_label,
-                'num_domain': dataset.n_label})
+                     'label_col': dataset.label_col,
+                     'domain_col': dataset.attribute_col,
+                     'num_classes': dataset.n_label,
+                     'num_domain': dataset.n_label})
         args['hparams']["model_id"] = args.model_id
 
         self.args = args
         self.hparams = args['hparams']
-        self.dataset= dataset
+        self.dataset = dataset
         self.algorithm = None
 
     def train(self):
@@ -105,7 +105,7 @@ class Trainer():
 
         if args.wandb:
             run = wandb.init(
-                name=args.algorithm + '_' + args.dataset+ '_' + args.hparams_seed,
+                name=args.algorithm + '_' + args.dataset + '_' + args.hparams_seed,
                 config=args
             )
 
@@ -117,24 +117,24 @@ class Trainer():
 
         if any([args.n_test_env, args.alpha_train, args.alpha_test, args.pz, args.py]):
             train_df, val_df, test_df, test_ids = self.dataset.alpha_split(
-                                                                train_size=args.train_size,
-                                                                validation_size=args.validation_size,
-                                                                test_size=args.test_size,
-                                                                n_test_env=args.n_test_env,
-                                                                alpha_train=args.alpha_train,
-                                                                alpha_test=args.alpha_test,
-                                                                pz=args.pz,
-                                                                py=args.py,
-                                                                random_state=args.trial_seed,
-                                                                )
+                train_size=args.train_size,
+                validation_size=args.validation_size,
+                test_size=args.test_size,
+                n_test_env=args.n_test_env,
+                alpha_train=args.alpha_train,
+                alpha_test=args.alpha_test,
+                pz=args.pz,
+                py=args.py,
+                random_state=args.trial_seed,
+            )
         else:
             train_df, val_df, test_df = self.dataset.alpha_split(
-                                                    train_size=args.train_size,
-                                                    validation_size=args.validation_size,
-                                                    test_size=args.test_size
-                                                    )
+                train_size=args.train_size,
+                validation_size=args.validation_size,
+                test_size=args.test_size
+            )
             test_ids = None
-        
+
         os.makedirs(args.output_dir, exist_ok=True)
         sys.stdout = misc.Tee(os.path.join(args.output_dir, 'out.txt'))
         sys.stderr = misc.Tee(os.path.join(args.output_dir, 'err.txt'))
@@ -147,14 +147,15 @@ class Trainer():
         print("\tNumPy: {}".format(np.__version__))
 
         if args.hparams_seed == 0:
-            hparams = hparams_registry.default_hparams(args.algorithm, args.dataset)
+            hparams = hparams_registry.default_hparams(
+                args.algorithm, args.dataset)
         else:
             hparams = hparams_registry.random_hparams(args.algorithm, args.dataset,
-                misc.seed_hash(args.hparams_seed, args.trial_seed))
+                                                      misc.seed_hash(args.hparams_seed, args.trial_seed))
         if args.hparams:
             hparams.update(args.hparams)
         args.hparams = hparams
-        
+
         print('Args:')
         for k, v in sorted(args.items()):
             print('\t{}: {}'.format(k, v))
@@ -166,70 +167,86 @@ class Trainer():
         in_splits = []
         out_splits = []
 
+        # Alg-specific Params passing
+        if args.algorithm in ["Backdoor"]:
+            hparams['pz'] = args.pz
+
         # Params passing for two stage methods
         if args.algorithm in ["JTT", "DFR", "DualFilter"]:
             args.steps *= 2
             hparams['steps'] = args.steps
-        
+
         # Dataset sampling before training
         if args.algorithm in ["UpSampling", "DownSampling"]:
             if args.algorithm == "UpSampling":
-                train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "up_sampling")
+                train_df = train_utils.rebalance_attribute_label_distribution(
+                    train_df, args.domain_col, args.label_col, "up_sampling")
             else:
-                train_df = dataset.rebalance_attribute_label_distribution(train_df, args.domain_col, args.label_col, "down_sampling")
-        
+                train_df = train_utils.rebalance_attribute_label_distribution(
+                    train_df, args.domain_col, args.label_col, "down_sampling")
+
         if args.algorithm in ["DFR"]:
             # Concat balaced subsets to the df as envs in the 2nd stage
-            train_df = dataset.concat_balanced_subset(train_df, args.domain_col, args.label_col)
-            val_df = dataset.concat_balanced_subset(val_df, args.domain_col, args.label_col)
-        
-        train_domain_names = sorted(train_df[args.domain_col].unique(), key=misc.sort_key)
-        val_domain_names = sorted(val_df[args.domain_col].unique(), key=misc.sort_key)
+            train_df = train_utils.concat_balanced_subset(
+                train_df, args.domain_col, args.label_col)
+            val_df = train_utils.concat_balanced_subset(
+                val_df, args.domain_col, args.label_col)
+
+        if args.algorithm == 'ERM_Single_Batch':
+            train_df[args.domain_col] = 0
+
+        train_domain_names = sorted(
+            train_df[args.domain_col].unique(), key=train_utils.sort_key)
+        val_domain_names = sorted(
+            val_df[args.domain_col].unique(), key=train_utils.sort_key)
 
         for domain in train_domain_names:
             train_df_domain = train_df[train_df[args.domain_col] == domain]
-            dataset_in = dataset.Textdataset(train_df_domain[args.text_col], train_df_domain[args.label_col], args.model_id)
+            dataset_in = train_utils.TextDataset(
+                train_df_domain[args.text_col], train_df_domain[args.label_col], args.model_id)
             in_splits.append(dataset_in)
-        
+
         for domain in val_domain_names:
             val_df_domain = val_df[val_df[args.domain_col] == domain]
-            dataset_in = dataset.Textdataset(val_df_domain[args.text_col], val_df_domain[args.label_col], args.model_id)
+            dataset_in = train_utils.TextDataset(
+                val_df_domain[args.text_col], val_df_domain[args.label_col], args.model_id)
             out_splits.append(dataset_in)
 
-
-        train_loaders = [misc.InfiniteDataLoader(
+        train_loaders = [train_utils.InfiniteDataLoader(
             dataset=env,
-            weights = None,
+            weights=None,
             batch_size=args['batch_size'],
             num_workers=args.num_workers)
             for i, env in enumerate(in_splits)
-            ]
-        
-        eval_loaders_train = [misc.FastDataLoader(
+        ]
+
+        eval_loaders_train = [train_utils.FastDataLoader(
             dataset=env,
             batch_size=args['batch_size'],
             num_workers=args.num_workers)
             for env in in_splits]
-        
-        eval_loaders_val = [misc.FastDataLoader(
+
+        eval_loaders_val = [train_utils.FastDataLoader(
             dataset=env,
             batch_size=args['batch_size'],
             num_workers=args.num_workers)
             for env in out_splits]
 
-
         train_loader_names = ['train_' + str(name)
-            for name in train_domain_names]
+                              for name in train_domain_names]
         val_loader_names = ['val_' + str(name)
-            for name in val_domain_names]
-        test_loader_names = [[f"test_{i}_{j}" for j in range(args.num_domain)] for i in range(args.n_test_env)]
-        
+                            for name in val_domain_names]
+        test_loader_names = [[f"test_{i}_{j}" for j in range(
+            args.num_domain)] for i in range(args.n_test_env)]
+
         if test_df is not None:
             attribute_test = np.array(test_df[args.domain_col], dtype=int)
             if args.algorithm in ["DualFilter"]:
-                test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.domain_col], args.model_id)
+                test_dataset = train_utils.TextDataset(
+                    test_df[args.text_col], test_df[args.domain_col], args.model_id)
             else:
-                test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
+                test_dataset = train_utils.TextDataset(
+                    test_df[args.text_col], test_df[args.label_col], args.model_id)
             # A dataloader without shuffle
             test_loader = DataLoader(
                 dataset=test_dataset,
@@ -240,7 +257,8 @@ class Trainer():
             test_loader = None
 
         algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-        algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
+        algorithm = algorithm_class(
+            args.input_shape, args.num_classes, args.num_domain, hparams)
 
         if args.algorithm_dict is not None:
             algorithm.load_state_dict(torch.load(args.algorithm_dict))
@@ -251,10 +269,11 @@ class Trainer():
         checkpoint_vals = collections.defaultdict(lambda: [])
 
         # steps_per_epoch = min([len(env)/hparams['batch_size'] for env,_ in in_splits])
-        steps_per_epoch = max([len(env)/args['batch_size'] for env in in_splits])
+        steps_per_epoch = max([len(env)/args['batch_size']
+                              for env in in_splits])
 
-        n_steps = args.steps 
-        checkpoint_freq = args.checkpoint_freq 
+        n_steps = args.steps
+        checkpoint_freq = args.checkpoint_freq
 
         def save_checkpoint(filename):
             if args.skip_model_save:
@@ -275,7 +294,7 @@ class Trainer():
         first_stage_step_frac = hparams.get('first_stage_step_frac', 0)
         transition_step = int(first_stage_step_frac * n_steps)
         attribute_prediction = args.algorithm in ["DualFilter"]
-        
+
         step = start_step
         while step < n_steps:
             # reinitialize es for 2-stage algs
@@ -284,7 +303,8 @@ class Trainer():
                 es_cnt = 0
                 step_optimal = -1
                 if args.algorithm in ["DualFilter"]:
-                    test_dataset = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
+                    test_dataset = train_utils.TextDataset(
+                        test_df[args.text_col], test_df[args.label_col], args.model_id)
                     test_loader = DataLoader(
                         dataset=test_dataset,
                         batch_size=hparams['batch_size'],
@@ -294,7 +314,7 @@ class Trainer():
 
             step_start_time = time.time()
             minibatches_device = [(x.to(device), y.to(device))
-                for x,y in next(train_minibatches_iterator)]
+                                  for x, y in next(train_minibatches_iterator)]
 
             step_vals = algorithm.update(minibatches_device)
             checkpoint_vals['step_time'].append(time.time() - step_start_time)
@@ -310,43 +330,44 @@ class Trainer():
 
                 for key, val in checkpoint_vals.items():
                     results[key] = np.mean(val)
-                
-                train_results = misc.evaluate(algorithm=algorithm, 
-                                                 loaders=eval_loaders_train,
-                                                 num_classes=args.num_classes,
-                                                 device=device,
-                                                 attribute_prediction=attribute_prediction,
-                                                 subset_name='train',
-                                                 loader_names=train_loader_names)
-                val_results = misc.evaluate(algorithm=algorithm, 
-                                                 loaders=eval_loaders_val,
-                                                 num_classes=args.num_classes,
-                                                 device=device,
-                                                 attribute_prediction=attribute_prediction,
-                                                 subset_name='val',
-                                                 loader_names=val_loader_names)
+
+                train_results = train_utils.evaluate(algorithm=algorithm,
+                                              loaders=eval_loaders_train,
+                                              num_classes=args.num_classes,
+                                              device=device,
+                                              attribute_prediction=attribute_prediction,
+                                              subset_name='train',
+                                              loader_names=train_loader_names)
+                val_results = train_utils.evaluate(algorithm=algorithm,
+                                            loaders=eval_loaders_val,
+                                            num_classes=args.num_classes,
+                                            device=device,
+                                            attribute_prediction=attribute_prediction,
+                                            subset_name='val',
+                                            loader_names=val_loader_names)
                 results.update(train_results)
                 results.update(val_results)
 
-                results['mem_gb'] = torch.cuda.max_memory_allocated() / (1024.*1024.*1024.)
+                results['mem_gb'] = torch.cuda.max_memory_allocated() / \
+                    (1024.*1024.*1024.)
 
-                results_keys = sorted(results.keys(), key=misc.sort_key)
+                results_keys = sorted(results.keys(), key=train_utils.sort_key)
                 results_keys = [
-                    x for x in results_keys 
+                    x for x in results_keys
                     if ("train" not in x and "val" not in x) or x.endswith("acc")
                 ]
                 if results_keys != last_results_keys:
-                    misc.print_row(results_keys, colwidth=12)
+                    train_utils.print_row(results_keys, colwidth=12)
                     last_results_keys = results_keys
-                misc.print_row([results[key] for key in results_keys],
-                    colwidth=12)
+                train_utils.print_row([results[key] for key in results_keys],
+                               colwidth=12)
 
                 results.update({
                     'args': args
                 })
 
                 if test_loader:
-                    test_results = misc.evaluate(algorithm=algorithm, 
+                    test_results = train_utils.evaluate(algorithm=algorithm,
                                                  loaders=test_loader,
                                                  num_classes=args.num_classes,
                                                  device=device,
@@ -356,7 +377,7 @@ class Trainer():
                                                  attributes=attribute_test,
                                                  sample_ids=test_ids)
                     results.update(test_results)
-                    
+
                 if args.wandb:
                     wandb_results = results
                     wandb_results.pop("args")
@@ -368,11 +389,13 @@ class Trainer():
                 # In domain validation micro-average accuracy
                 if args.es_criteria == "IIDMicroAccuracy":
                     pattern = re.compile(r'^(?!.*_b_).*_acc$')
-                    val_metrics = np.mean([v for k, v in val_results.items() if pattern.match(k)])
+                    val_metrics = np.mean(
+                        [v for k, v in val_results.items() if pattern.match(k)])
                 # In domain validation worst accuracy
                 elif args.es_criteria == "IIDWorstAccuracy":
                     pattern = re.compile(r'^(?!.*_b_).*_acc$')
-                    val_metrics = np.min([v for k, v in val_results.items() if pattern.match(k)])
+                    val_metrics = np.min(
+                        [v for k, v in val_results.items() if pattern.match(k)])
                 else:
                     raise NotImplementedError
                 if val_metrics_optimal < val_metrics:
@@ -387,7 +410,8 @@ class Trainer():
                         # skip to the end of the 1st stage
                         step = transition_step - 1
                         algorithm.step = transition_step
-                        print("Earyly Stopping 1st Stage Training. Criteria: " + args.es_criteria)
+                        print(
+                            "Earyly Stopping 1st Stage Training. Criteria: " + args.es_criteria)
                     else:
                         print("Earyly Stopping. Criteria: " + args.es_criteria)
                         break
@@ -400,14 +424,13 @@ class Trainer():
                 checkpoint_vals = collections.defaultdict(lambda: [])
             step += 1
 
-
         save_checkpoint(args.algorithm + '.pkl')
         print("Optimal Step: " + str(step_optimal))
         self.algorithm = algorithm
 
         with open(os.path.join(args.output_dir, 'done'), 'w') as f:
             f.write('done')
-    
+
     def predict_proba(self, test_df):
         args = self.args
         hparams = self.hparams
@@ -419,8 +442,10 @@ class Trainer():
 
         if not self.algorithm:
             algorithm_class = algorithms.get_algorithm_class(args.algorithm)
-            algorithm = algorithm_class(args.input_shape, args.num_classes, args.num_domain, hparams)
-            model_dict = torch.load(os.path.join(args.output_dir, args.algorithm + '.pkl'))
+            algorithm = algorithm_class(
+                args.input_shape, args.num_classes, args.num_domain, hparams)
+            model_dict = torch.load(os.path.join(
+                args.output_dir, args.algorithm + '.pkl'))
             state_dict = {}
             for k, v in model_dict['model_dict'].items():
                 if args.algorithm == "GroupDRO" and k == 'q':
@@ -437,14 +462,15 @@ class Trainer():
             algorithm = self.algorithm
         algorithm.to(device)
 
-        dataset_test = dataset.Textdataset(test_df[args.text_col], test_df[args.label_col], args.model_id)
+        dataset_test = train_utils.TextDataset(
+            test_df[args.text_col], test_df[args.label_col], args.model_id)
 
         test_loader = DataLoader(
             dataset=dataset_test,
             batch_size=args.batch_size,
             num_workers=args.num_workers,
             shuffle=False)
-        
+
         all_logits = []
         all_labels = []
         algorithm.eval()
@@ -454,7 +480,7 @@ class Trainer():
                 p = algorithm.predict(x)
                 all_logits.append(p)
                 all_labels.append(label)
-        all_logits = torch.cat(all_logits, dim=0)[:,1].cpu().numpy()
+        all_logits = torch.cat(all_logits, dim=0)[:, 1].cpu().numpy()
         all_probs = 1 / (1 + np.exp(-all_logits))
         all_labels = torch.cat(all_labels, dim=0).cpu().numpy().ravel()
         return all_probs

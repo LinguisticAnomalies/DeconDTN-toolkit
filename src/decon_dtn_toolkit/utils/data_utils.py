@@ -18,76 +18,43 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
-def load_data(data_name:str) -> Tuple[pd.DataFrame, pd.DataFrame, str, str]:
-    """
-    Load the data from the data_name.
-    """
-    
-    if data_name == 'pitts':
-        pitts_path = Path(__file__).parent.parent / "example_data" / "processed_pitts_last.csv"
-        df_pitts = pd.read_csv(pitts_path)
-        gender_map = {'female': 1, 'male': 0} # code female as 1
-        df_pitts['gender'] = df_pitts['gender'].replace(gender_map)
-        # split original dataset into two
-        df_pitts_male = df_pitts.query("gender==0").reset_index(drop=True)
-        df_pitts_female = df_pitts.query("gender==1").reset_index(drop=True)
-        
-        return (df_pitts_male, df_pitts_female), 'label', 'gender'
-
-    elif data_name == 'shac':
-        shac_path = Path(__file__).parent.parent / "example_data" / "processed_SHAC.csv" 
-        df_shac = pd.read_csv(shac_path)
-        location_map = {'uw': 0, 'mimic': 1}
-        df_shac['location'] = df_shac["location"].apply(lambda x: location_map[x])
-        df_shac['label'] = df_shac['Drug'].astype(int)
-        df_shac = df_shac[['text', 'label', 'location', 'id']]
-        df_uw = df_shac.query("location==0").reset_index(drop=True)
-        df_mimic = df_shac.query("location==1").reset_index(drop=True)
-        
-        return (df_uw, df_mimic), 'label', 'location'
-    
-    elif data_name == 'hate_speech':
-        hate_speech_dir= Path(__file__).parent.parent / "example_data" / "hate_speech"
-        df_dynGen = load_HateSpeech_dynGen(
-            file=hate_speech_dir / "hate_speech_dynGen.csv",
-        )
-        df_wsf = load_HateSpeech_wsf(
-            file=hate_speech_dir /  "hate_speech_wsf.csv",
-            annotation_file=hate_speech_dir / "hate_speech_wsf_annotations.csv",
-        )
-        return (df_dynGen, df_wsf), 'label', 'source'
-    
-
 def calc_conditional_prob(df: pd.DataFrame, z_value: int, label_col='target', domain_col='confounder') -> float:
-        """Calculate P(Y=1|Z=z)"""
-        subset = df[df[domain_col] == z_value]
-        return len(subset[subset[label_col] == 1]) / (len(subset) + 1e-9)
+    """Calculate P(Y=1|Z=z)"""
+    subset = df[df[domain_col] == z_value]
+    return len(subset[subset[label_col] == 1]) / (len(subset) + 1e-9)
 
 
 def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, List[pd.DataFrame]], test_ids: Optional[List[np.array]] = None,
-                        val_df: Optional[pd.DataFrame] = None, label_col='target', domain_col='confounder') -> None:
-    
+                       val_df: Optional[pd.DataFrame] = None, label_col='target', domain_col='confounder') -> None:
+
     # Train df
     p_z1_train = calc_conditional_prob(train_df, 1, label_col, domain_col)
     p_z0_train = calc_conditional_prob(train_df, 0, label_col, domain_col)
-    n_z1_train_pos = len(train_df[(train_df[domain_col] == 1) & (train_df[label_col] == 1)])
-    n_z0_train_pos = len(train_df[(train_df[domain_col] == 0) & (train_df[label_col] == 1)])
+    n_z1_train_pos = len(
+        train_df[(train_df[domain_col] == 1) & (train_df[label_col] == 1)])
+    n_z0_train_pos = len(
+        train_df[(train_df[domain_col] == 0) & (train_df[label_col] == 1)])
     # total train and test samples
     n_train = len(train_df)
-    
+
     table = PrettyTable()
-    table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)", "Z=1 (# samples)", " # total samples"]
-    table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})", f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train ])
-    
+    table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)",
+                         "Z=1 (# samples)", " # total samples"]
+    table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})",
+                  f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train])
+
     # Val df
     if val_df is not None:
         p_z1_val = calc_conditional_prob(val_df, 1, label_col, domain_col)
         p_z0_val = calc_conditional_prob(val_df, 0, label_col, domain_col)
-        n_z1_val_pos = len(val_df[(val_df[domain_col] == 1) & (val_df[label_col] == 1)])
-        n_z0_val_pos = len(val_df[(val_df[domain_col] == 0) & (val_df[label_col] == 1)])
+        n_z1_val_pos = len(
+            val_df[(val_df[domain_col] == 1) & (val_df[label_col] == 1)])
+        n_z0_val_pos = len(
+            val_df[(val_df[domain_col] == 0) & (val_df[label_col] == 1)])
         n_val = len(val_df)
-        table.add_row(["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
-    
+        table.add_row(
+            ["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
+
     # Test df
     if isinstance(test_dfs, pd.DataFrame):
         # Input a single test df w/o test_ids
@@ -97,14 +64,17 @@ def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, Lis
         else:
             test_dfs = [test_dfs.loc[ids] for ids in test_ids]
     for test_df in test_dfs:
-        n_z1_test_pos = len(test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])
-        n_z0_test_pos = len(test_df[(test_df[domain_col] == 0) & (test_df[label_col] == 1)])
+        n_z1_test_pos = len(
+            test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])
+        n_z0_test_pos = len(
+            test_df[(test_df[domain_col] == 0) & (test_df[label_col] == 1)])
         n_test = len(test_df)
         p_z1_test = calc_conditional_prob(test_df, 1, label_col, domain_col)
         p_z0_test = calc_conditional_prob(test_df, 0, label_col, domain_col)
         alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float('inf')
-        table.add_row([f"Test (alpha test={np.log10(alpha_test):.2f})", f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
-    
+        table.add_row([f"Test (log alpha ={np.log10(alpha_test):.2f})",
+                      f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
+
     print(rf"Distribution of Generated Datasets:")
     print(table)
 
@@ -327,10 +297,11 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
             shuffled_ids = id_counts.sample(frac=1).copy()
 
             if prioritize_id:
-                shuffled_ids = shuffled_ids.sort_values(by=id_col, 
-                        key=lambda x: x.isin(prioritize_id), 
-                        ascending=False)
-            
+                shuffled_ids = shuffled_ids.sort_values(by=id_col,
+                                                        key=lambda x: x.isin(
+                                                            prioritize_id),
+                                                        ascending=False)
+
             # Compute cumulative sums
             shuffled_ids['cum_sum'] = shuffled_ids['count'].cumsum()
             train_count = shuffled_ids[shuffled_ids['cum_sum'] < sample_size]
@@ -347,7 +318,7 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
             # Get the one closest to 0
             remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(
                 by='diff_to_the_last', ascending=True)
-            
+
             if remain_ids.empty:
                 # This means all IDs are already in train_ids
                 # or no ID satisfies the count >= gap condition.
@@ -355,7 +326,7 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
                 continue
 
             last_id = remain_ids.iloc[0,
-                                        remain_ids.columns.get_loc(id_col)]
+                                      remain_ids.columns.get_loc(id_col)]
             diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc(
                 "diff_to_the_last")]
             train_ids.append(last_id)
@@ -371,7 +342,8 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
             last_id_indices = train_df[train_df[id_col] == last_id].index
             drop_indices = last_id_indices[:int(diff_to_the_last)]
             train_df = train_df.drop(drop_indices)
-            logger.info(f"Discarding {len(drop_indices)} samples from ID {last_id}")
+            logger.info(
+                f"Discarding {len(drop_indices)} samples from ID {last_id}")
         test_df = df[~df[id_col].isin(train_df[id_col])].copy()
         # Sanity Check
         assert not train_df[id_col].isin(test_df[id_col]).any()
@@ -424,7 +396,8 @@ def sampling(data: pd.DataFrame,
                 sample_size, len(group_df)))
         else:
             if enable_prioritize_id:
-                d_x_y, remain_d_x_y = split(group_df, sample_size, id_col, prioritize_id)
+                d_x_y, remain_d_x_y = split(
+                    group_df, sample_size, id_col, prioritize_id)
                 prioritize_id.update(d_x_y[id_col])
             else:
                 d_x_y, remain_d_x_y = split(group_df, sample_size, id_col)
@@ -582,7 +555,8 @@ def load_HateSpeech_dynGen(
         file,
     )
 
-    df_dynGen["annot_label"] = df_dynGen["label"].map({"hate": "hate", "nothate": "nothate"})
+    df_dynGen["annot_label"] = df_dynGen["label"].map(
+        {"hate": "hate", "nothate": "nothate"})
     df_dynGen["source"] = "dynGen"
     df_dynGen["label"] = df_dynGen["label"].map({"hate": 1, "nothate": 0})
 
@@ -620,7 +594,8 @@ def load_HateSpeech_wsf(
 
     df_wsf = df_wsf_raw.merge(df_wsf_annotation, on="file_id", how="inner")
 
-    df_wsf = df_wsf[df_wsf["label"].isin(["hate", "noHate"])].reset_index(drop=True)
+    df_wsf = df_wsf[df_wsf["label"].isin(
+        ["hate", "noHate"])].reset_index(drop=True)
 
     df_wsf["source"] = "wsf"
     df_wsf["label"] = df_wsf["label"].apply(lambda x: 1 if x == 'hate' else 0)
@@ -628,6 +603,7 @@ def load_HateSpeech_wsf(
     df_wsf["ssid"] = ["wsf_" + str(x) for x in np.arange(len(df_wsf))]
 
     return df_wsf
+
 
 def getEventTriggerStatusCode(event_line):
     _ = event_line.split("\t")[1].split(" ")
@@ -727,24 +703,28 @@ def getBinaryLabel(pt_event_attribute):
 
 def getPatientLabel(base_dir, file_group):
     events = ["Drug", "Alcohol", "Tobacco"]
-    pt_event_attribute = runEventRetriever(base_dir=base_dir, file_group=file_group)
+    pt_event_attribute = runEventRetriever(
+        base_dir=base_dir, file_group=file_group)
     pt_event_BLabel = getBinaryLabel(pt_event_attribute=pt_event_attribute)
 
-    df = pd.DataFrame(pt_event_BLabel).T.reset_index().rename(columns={"index": "id"})
+    df = pd.DataFrame(pt_event_BLabel).T.reset_index().rename(
+        columns={"index": "id"})
 
     df["SubstanceAgg"] = df[events].sum(axis=1).astype(bool)
 
     return df
 
+
 def merge_text(texts, n_previous_context=3):
     ret = []
 
     for idx, text in enumerate(texts):
-        _texts = texts[: (idx + 1)][(-1 * n_previous_context) :].tolist()
+        _texts = texts[: (idx + 1)][(-1 * n_previous_context):].tolist()
         _text = " ".join(_texts[:-1]) + "<SEP>" + _texts[-1]
 
         ret.append(_text)
     return ret
+
 
 def load_SHAC(
     base_dir: str,
@@ -777,13 +757,15 @@ def load_SHAC(
             list_txt.append(f.read().replace("\n", " "))
 
     df_txt = pd.DataFrame(
-        {"id": [os.path.basename(i).split(".")[0] for i in txt_files], "text": list_txt}
+        {"id": [os.path.basename(i).split(".")[0]
+                for i in txt_files], "text": list_txt}
     )
 
     # merge annotation and text
     df_all = df_labels.merge(df_txt, on="id", how="inner")
 
     return df_all
+
 
 def preprocess_subpopbench_mimic_note(root):
     def bin_age(age):
@@ -799,7 +781,7 @@ def preprocess_subpopbench_mimic_note(root):
         for c, i in enumerate(bins):
             if (i[0] <= age < i[1]) or (c == len(bins) - 1 and age == i[1]):
                 return f'{i[0]}-{i[1]}'
-    
+
     adm = pd.read_csv(os.path.join(root, 'ADMISSIONS.csv'))
     pat = pd.read_csv(os.path.join(root, 'PATIENTS.csv'))
     ie = pd.read_csv(os.path.join(root, 'ICUSTAYS.csv'))
@@ -820,33 +802,40 @@ def preprocess_subpopbench_mimic_note(root):
     # WHERE adm.has_chartevents_data = 1
     df = df[df['has_chartevents_data'] == 1].copy()
     # 3. Ensure datetime types for calculations
-    date_cols = ['admittime', 'dischtime', 'dob', 'intime', 'outtime', 'deathtime']
+    date_cols = ['admittime', 'dischtime',
+                 'dob', 'intime', 'outtime', 'deathtime']
     for col in date_cols:
         df[col] = pd.to_datetime(df[col])
     # 4. Length of Stay and Age Calculations
     # (Rounding to 4 decimal places as per SQL)
-    df['los_hospital'] = (df['dischtime'].dt.date - df['admittime'].dt.date).apply(lambda x: x.days).astype(float)
-    df['age'] = ((df['admittime'].dt.date - df['dob'].dt.date).apply(lambda x: x.days) / 365.0).round(4)
+    df['los_hospital'] = (df['dischtime'].dt.date -
+                          df['admittime'].dt.date).apply(lambda x: x.days).astype(float)
+    df['age'] = ((df['admittime'].dt.date -
+                 df['dob'].dt.date).apply(lambda x: x.days) / 365.0).round(4)
     df['los_icu'] = (df['outtime'] - df['intime']).dt.total_seconds() / 86400
     # 5. Mortality Flags (CASE WHEN statements)
-    df['mort_hosp'] = ((df['deathtime'] >= df['admittime']) & (df['deathtime'] <= df['dischtime'])).astype(int)
-    df['mort_icu'] = ((df['deathtime'] >= df['intime']) & (df['deathtime'] <= df['outtime'])).astype(int)
-    df['mort_oneyr'] = ((df['deathtime'] >= df['admittime']) & 
+    df['mort_hosp'] = ((df['deathtime'] >= df['admittime']) & (
+        df['deathtime'] <= df['dischtime'])).astype(int)
+    df['mort_icu'] = ((df['deathtime'] >= df['intime']) & (
+        df['deathtime'] <= df['outtime'])).astype(int)
+    df['mort_oneyr'] = ((df['deathtime'] >= df['admittime']) &
                         (df['deathtime'] <= df['admittime'] + pd.Timedelta(days=365))).astype(int)
     # 6. Window Functions (DENSE_RANK)
     # hospstay_seq: Rank admissions per subject by admittime
-    df['hospstay_seq'] = df.groupby('subject_id')['admittime'].rank(method='dense').astype(int)
+    df['hospstay_seq'] = df.groupby(
+        'subject_id')['admittime'].rank(method='dense').astype(int)
     df['first_hosp_stay'] = (df['hospstay_seq'] == 1).astype(int)
 
     # icustay_seq: Rank ICU stays per admission by intime
-    df['icustay_seq'] = df.groupby('hadm_id')['intime'].rank(method='dense').astype(int)
+    df['icustay_seq'] = df.groupby(
+        'hadm_id')['intime'].rank(method='dense').astype(int)
     df['first_icu_stay'] = (df['icustay_seq'] == 1).astype(int)
     # 7. Final Selection and Ordering
     cols_to_keep = [
-        'subject_id', 'hadm_id', 'icustay_id', 'gender', 'admittime', 'dischtime', 
-        'diagnosis', 'los_hospital', 'age', 'ethnicity', 'admission_type', 'admission_location', 
-        'insurance', 'mort_hosp', 'mort_icu', 'mort_oneyr', 'hospstay_seq', 
-        'first_hosp_stay', 'intime', 'outtime', 'first_careunit', 'los_icu', 
+        'subject_id', 'hadm_id', 'icustay_id', 'gender', 'admittime', 'dischtime',
+        'diagnosis', 'los_hospital', 'age', 'ethnicity', 'admission_type', 'admission_location',
+        'insurance', 'mort_hosp', 'mort_icu', 'mort_oneyr', 'hospstay_seq',
+        'first_hosp_stay', 'intime', 'outtime', 'first_careunit', 'los_icu',
         'icustay_seq', 'first_icu_stay'
     ]
 
@@ -859,22 +848,24 @@ def preprocess_subpopbench_mimic_note(root):
 
     # ---- clean up
 
-    # micu --> medical 
-    # csru --> cardiac surgery recovery unit 
-    # sicu --> surgical icu 
+    # micu --> medical
+    # csru --> cardiac surgery recovery unit
+    # sicu --> surgical icu
     # tsicu --> Trauma Surgical Intensive Care Unit
-    # NICU --> Neonatal 
+    # NICU --> Neonatal
 
-    den['adult_icu'] = np.where(den['first_careunit'].isin(['PICU', 'NICU']), 0, 1)
+    den['adult_icu'] = np.where(
+        den['first_careunit'].isin(['PICU', 'NICU']), 0, 1)
 
-    # no need to yell 
+    # no need to yell
     den.ethnicity = den.ethnicity.str.lower()
     den.ethnicity.loc[(den.ethnicity.str.contains('^white'))] = 'white'
     den.ethnicity.loc[(den.ethnicity.str.contains('^black'))] = 'black'
-    den.ethnicity.loc[~(den.ethnicity.str.contains('|'.join(['white', 'black'])))] = 'other'
+    den.ethnicity.loc[~(den.ethnicity.str.contains(
+        '|'.join(['white', 'black'])))] = 'other'
 
     den.drop(['diagnosis', 'hospstay_seq', 'los_icu', 'icustay_seq', 'admittime', 'dischtime', 'los_hospital', 'intime',
-            'outtime', 'first_careunit'], axis=1, inplace=True)
+              'outtime', 'first_careunit'], axis=1, inplace=True)
 
     den = den[(den['adult_icu'] == 1)].dropna()
 
@@ -898,14 +889,16 @@ def preprocess_subpopbench_mimic_note(root):
     # 3. Group by IDs and aggregate the text (string_agg)
     # We join the text snippets with a space
     df = df.groupby(['subject_id', 'hadm_id', 'icustay_id'])['text'] \
-            .apply(lambda x: ' '.join(x.astype(str))) \
-            .reset_index(name='chartext')
+        .apply(lambda x: ' '.join(x.astype(str))) \
+        .reset_index(name='chartext')
 
     # 4. Sort the final results
     notes48 = df.sort_values(['subject_id', 'hadm_id', 'icustay_id'])
-    output_df = notes48.merge(den, on=['subject_id', 'hadm_id', 'icustay_id'], how='inner')
+    output_df = notes48.merge(
+        den, on=['subject_id', 'hadm_id', 'icustay_id'], how='inner')
     output_df['age_group'] = output_df.age.apply(bin_age)
     return output_df
+
 
 def load_civilcomments(root):
     """
@@ -915,6 +908,7 @@ def load_civilcomments(root):
     df = df.loc[(df['identity_annotator_count'] > 0), :]
     df = df.reset_index(drop=True)
     return df
+
 
 def augment_civilcomments(df):
     """

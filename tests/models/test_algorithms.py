@@ -2,9 +2,9 @@ import itertools
 import unittest
 
 
-from decon_dtn_toolkit.data import datasets
-from decon_dtn_toolkit.models import hparams_registry
-from decon_dtn_toolkit.models import algorithms
+from decon_dtn_toolkit import datasets
+from decon_dtn_toolkit import hparams_registry
+from decon_dtn_toolkit import algorithms
 from tests import utils
 
 from parameterized import parameterized

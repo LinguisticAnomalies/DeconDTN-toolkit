@@ -1,6 +1,6 @@
-from decon_dtn_toolkit.models.trainer import TrainConfig, Trainer
 import argparse
-from decon_dtn_toolkit.data import datasets
+from decon_dtn_toolkit.trainer import TrainConfig, Trainer
+from decon_dtn_toolkit import datasets
 
 
 def main(args):

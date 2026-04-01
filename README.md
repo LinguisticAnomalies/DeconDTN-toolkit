@@ -8,19 +8,21 @@
 ![PyPI - Version](https://img.shields.io/pypi/v/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Ftest.pypi.org)
 
 
-DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification. 
+DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification.
+
+[**[Docs]**](/docs/) [**[Dataset Access]**](DATASETS.md)
 
 ### Features
 If a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. 
 $P(Y \mid \text{source1}) \neq P(Y \mid \text{source2})$
 ). In this situation a model may learn to recognize the data source, and make predictions in accordance with their class distribution, rather than on the basis of relevant features. This scenario, which we refer to as **provenance shift**, was the primary motivating use case for the development of the DeconDTN toolkit, though the same evaluation framework and methods of mitigation can apply to other confounding variables also.
-- An [**evaluation framework**](./DeconT/evaluation) for assessment of robustness to confounding shifts in which the proportion of positive examples changes with a confounding variable. 
-- A range of [**algorithms**](./DeconT/models) with the potential to mitigate for confounding shift 
-- A range of [**benchmark datasets**](./DeconT/preprocessing) to evaluate performance. 
+- An **evaluation framework** for assessment of robustness to confounding shifts in which the proportion of positive examples changes with a confounding variable. 
+- A range of [**algorithms**](src/decon_dtn_toolkit/algorithms.py) with the potential to mitigate for confounding shift 
+- A range of [**benchmark datasets**](src/decon_dtn_toolkit/datasets.py) to evaluate performance. 
 
 ### Available Algorithms
 
-The [**currently available algorithms**](./DeconT/models) are:
+The [**currently available algorithms**](src/decon_dtn_toolkit/algorithms.py) are:
 
 * Empirical Risk Minimization (**ERM**, [Vapnik, 1998](https://www.wiley.com/en-fr/Statistical+Learning+Theory-p-9780471030034))
 * Data Re-Sampling (**ReSample**, [Japkowicz, 2000](https://site.uottawa.ca/~nat/Papers/ic-ai-2000.ps))
@@ -40,11 +42,11 @@ The [**currently available algorithms**](./DeconT/models) are:
 * Backdoor Adjustment (**BackDoor**, [Ding et al., 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10785933/))
 * Dual Filter (**DualFilter**, [Sheng et al., 2025](https://aclanthology.org/2025.acl-long.514/))
 
-Send us a PR to add your algorithm! Our implementations use the hyper-parameter grids [described here](./DeconT/models/domainbed/hparams_registry.py).
+Send us a PR to add your algorithm! Our implementations use the hyper-parameter grids [described here](src/decon_dtn_toolkit//hparams_registry.py).
 
 ### Available Datasets
 
-The [**currently available datasets**](./DeconT/data/) are:
+The [**currently available datasets**](src/decon_dtn_toolkit/datasets.py) are:
 
 * CivilComments ([Borkan et al., 2019](https://arxiv.org/abs/1903.04561)) from the [WILDS benchmark](https://arxiv.org/abs/2012.07421)
 * MultiNLI ([Williams et al., 2017](https://arxiv.org/abs/1704.05426))
@@ -60,25 +62,19 @@ The [**currently available datasets**](./DeconT/data/) are:
 - Ubuntu 18.04 or higher
 - CUDA 12.1 or higher
 - Python 3.10 or higher
-- pip (Python package installer)
+- pip
 
-### Quick Start (Beta)
+### Python Package
 ```bash
-pip install decon-dtn-toolkit
+pip install --index-url https://test.pypi.org/simple/ \
+            --extra-index-url https://pypi.org/simple/ \
+            decon-dtn-toolkit
 ```
 
-### Options
+### From source
 
 #### Option 1: uv (**Recommended**)
-uv is a fast Python package installer and resolver written in Rust, developed by Astral. It's 10-100x faster than pip.
-
 ```bash
-# Install uv if not already installed
-# On Linux/Mac:
-curl -LsSf https://astral.sh/uv/install.sh | sh
-# On Windows:
-# powershell -c "irm https://astral.sh/uv/install.ps1 | iex"
-
 # Create virtual environment
 uv venv dedtn-env
 source dedtn-env/bin/activate  # On Linux/Mac
@@ -131,80 +127,17 @@ After activating your chosen environment, you can verify the installation with:
 python -c "import decon_dtn_toolkit; print('DeconDTN-Toolkit installed successfully')"
 ``` 
 
-## Preprocessing (TODO)
-
-Currently for generating different confounding shifts, you can input `shac` or `pitts` as `data_name` in the function, or provide your own dataset to the `base_data` field in the format `(df0, df1)`.
-
+## Quick Start
+To train `DANN` on the `Amazon_Reviews` dataset
 ```python
+from decon_dtn_toolkit import datasets
+from decon_dtn_toolkit.trainer import TrainConfig, Trainer
 
-alpha_train = 0.25
-
-from decon_dtn_toolkit.preprocessing.data_generator import cf_train_test_split, cf_split_fixed_train
-train_df, eval_df, test_df = cf_train_test_split(
-    data_name="shac",
-    alpha_train=alpha_train,
-    alpha_test=4.0,
-    test_size=300,
-    pz=0.5,
-    py=0.5,
-    random_state=2025,
-    validation_size=120,
-    min_samples=1,
-    verbose=True,
-)
-# INFO:decon_dtn_toolkit.preprocessing.utils:Generated valid configuration: SampleRequirements(train_total=480, test_total=120, z0_pos_train=192, z0_neg_train=48, z1_pos_train=48, z1_neg_train=192, z0_pos_test=48, z0_neg_test=12, z1_pos_test=12, z1_neg_test=48, parameters=SplitParameters(train_pos_prob_z0=0.8, train_pos_prob_z1=0.2, test_pos_prob_z0=0.8, test_pos_prob_z1=0.2, mix_prob_z0=0.5, mix_prob_z1=0.5, alpha_train=0.25, alpha_test=0.25, marginal_y_prob=0.5, marginal_z_prob=0.5))
-# Setting: alpha train=0.25, alpha test=4.0 | Empirical probabilities for generated datasets:
-# +------------+-----------------+-----------------+------------------+
-# |  P(Y=1|Z)  | Z=0 (# samples) | Z=1 (# samples) |  # total samples |
-# +------------+-----------------+-----------------+------------------+
-# |   Train    |    0.80 (192)   |    0.20 (48)    |       480        |
-# | Validation |    0.80 (48)    |    0.20 (12)    |       120        |
-# |    Test    |    0.20 (30)    |    0.80 (120)   |       300        |
-# +------------+-----------------+-----------------+------------------+
-```
-If test_alphas is not provided in `cf_split_fixed_train`, the function generates a sequence of test alphas automatically.
-
-```python
-train_df, val_df, test_series = cf_split_fixed_train(
-    data_name="shac",
-    alpha_train=alpha_train,
-    alpha_test=None,
-    test_size=300,
-    pz=0.5,
-    py=0.5,
-    num_test_alphas=20,
-    random_state=2025,
-    validation_size=120,
-    min_samples=1,
-    verbose=True,
-)
-```
-
-## Run the model (TODO)
-
-```python
-from decon_dtn_toolkit.models.statistical.backdoor import BackDoorAdjust
-model = BackDoorAdjust(
-    label="target",
-    domain_col="confounder",
-    txt_col="text",
-    transform="Sentence-BERT",
-)
-
-model.train_and_debias(train_df, backdoor=False)
-```
-
-## Evaluation (TODO)
-```python
-from decon_dtn_toolkit.evaluation.shift_eval import ShiftEval
-evaluator = ShiftEval(
-    model = model,
-    label_col="target",
-    confounder_col="confounder"
-)
-
-print(evaluator.eval(test_series, output_figs=True))
-
+data_dir = "PATH_TO_Amazon_Reviews_2018"
+amazon_reviews = vars(datasets)["Amazon_Reviews_2018"](root=data_dir)
+config = TrainConfig(algorithm='DANN')
+model = Trainer(dataset=dataset, config=config)
+model.train()
 ```
 
 ## Unittest
@@ -212,19 +145,40 @@ print(evaluator.eval(test_series, output_figs=True))
 python -m unittest discover
 ```
 
-## Benchmark various methods
-Experimental setting: 
-- dataset: SHAC
-- $\alpha_{train}$: 0.25
-- testsize: 300
-![Benchmark on SHAC](assets/shift_eval.png)
-
-
 ## Acknowledgement
 This project is built upon
 - [DomainBed](https://github.com/facebookresearch/DomainBed) - A PyTorch suite containing benchmark datasets and algorithms for domain generalization in computer vision - MIT license
 - [WILDS](https://github.com/p-lambda/wilds) - A benchmark of in-the-wild distribution shifts spanning diverse data modalities and applications - MIT license
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
+
+
+## Citation
+Below are citations of the DeconDTN line of work.
+```bib
+@inproceedings{ding2024backdoor,
+  title={Backdoor adjustment of confounding by provenance for robust text classification of multi-institutional clinical notes},
+  author={Ding, Xiruo and Sheng, Zhecheng and Yeti{\c{s}}gen, Meliha and Pakhomov, Serguei and Cohen, Trevor},
+  booktitle={AMIA Annual Symposium Proceedings},
+  volume={2023},
+  pages={923},
+  year={2024}
+}
+@article{ding2025tailoring,
+  title={Tailoring task arithmetic to address bias in models trained on multi-institutional datasets},
+  author={Ding, Xiruo and Sheng, Zhecheng and Hur, Brian and Tauscher, Justin and Ben-Zeev, Dror and Yeti{\c{s}}gen, Meliha and Pakhomov, Serguei and Cohen, Trevor},
+  journal={Journal of Biomedical Informatics},
+  pages={104858},
+  year={2025},
+  publisher={Elsevier}
+}
+@inproceedings{sheng2025mitigating,
+  title={Mitigating confounding in speech-based dementia detection through weight masking},
+  author={Sheng, Zhecheng and Ding, Xiruo and Hur, Brian and Li, Changye and Cohen, Trevor and Pakhomov, Serguei VS},
+  booktitle={Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
+  pages={10419--10434},
+  year={2025}
+}
+```
 
 ## Key Contributors (listed alphabetically)
 Trevor Cohen
