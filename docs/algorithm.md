@@ -1,13 +1,10 @@
 ## Using Algorithms in This Toolkit
 All algorithms are subclasses of `Algorithm`.
 
-`input_shape`: number of input texts per sample. For example, the NLI task has an `input_shape` of 2 (a premise and a hypothesis), while sentiment classification has an `input_shape` of 1 (one review only).
-
-`num_classes`: number of classes
-
-`num_domains`: number of provenances
-
-`hparams`: hyperparameters that pass to the algorithm.
+- `input_shape`: number of input texts per sample. For example, the NLI task has an `input_shape` of 2 (a premise and a hypothesis), while sentiment classification has an `input_shape` of 1 (one review only).
+- `num_classes`: number of classes
+- `num_domains`: number of provenances
+- `hparams`: hyperparameters that pass to the algorithm.
 
 ```python
 class Algorithm(torch.nn.Module):
