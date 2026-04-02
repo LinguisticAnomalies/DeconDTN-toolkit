@@ -30,7 +30,7 @@ ALGORITHMS = [
     "LfF",
     "JTT",
     "DFR",
-    # "Backdoor",
+    "Backdoor",
     "DualFilter"
 ]
 
