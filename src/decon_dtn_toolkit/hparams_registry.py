@@ -132,6 +132,10 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam('first_stage_step_frac', 0.5, lambda r: 0.5)
         _hparam('mask_emb', True, lambda r: r.choice(bool([True, False])))
         _hparam('mask_clf', False, lambda r: r.choice(bool([True, False])))
+    
+    elif algorithm == 'TAPER' or algorithm == 'DAPPER':
+        _hparam('first_stage_step_frac', 0.5, lambda r: 0.5)
+        _hparam('t_lambda', 1, lambda r: r.uniform(-2, 2))
 
     # Dataset-and-algorithm-specific hparam definitions. Each block of code
     # below corresponds to exactly one hparam. Avoid nested conditionals.

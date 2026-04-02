@@ -167,16 +167,18 @@ class Trainer():
         in_splits = []
         out_splits = []
 
-        # Alg-specific Params passing
+        # alg-specific hparams passing
         if args.algorithm in ["Backdoor"]:
             hparams['pz'] = args.pz
 
-        # Params passing for two stage methods
-        if args.algorithm in ["JTT", "DFR", "DualFilter"]:
+        if args.algorithm in ["DAPPER"]:
+            hparams['alpha_train'] = args.alpha_train
+
+        if args.algorithm in ["JTT", "DFR", "DualFilter", "TAPER", "DAPPER"]:
             args.steps *= 2
             hparams['steps'] = args.steps
 
-        # Dataset sampling before training
+        # alg-specific data processing
         if args.algorithm in ["UpSampling", "DownSampling"]:
             if args.algorithm == "UpSampling":
                 train_df = train_utils.rebalance_attribute_label_distribution(
@@ -194,6 +196,11 @@ class Trainer():
 
         if args.algorithm == 'ERM_Single_Batch':
             train_df[args.domain_col] = 0
+
+        if args.algorithm == "DAPPER" and args.alpha_train < 1:
+            train_df[args.domain_col] = 1 - train_df[args.domain_col]
+            val_df[args.domain_col] = 1 - val_df[args.domain_col]
+            test_df[args.domain_col] = 1 - test_df[args.domain_col]
 
         train_domain_names = sorted(
             train_df[args.domain_col].unique(), key=train_utils.sort_key)
@@ -241,7 +248,7 @@ class Trainer():
 
         if test_df is not None:
             attribute_test = np.array(test_df[args.domain_col], dtype=int)
-            if args.algorithm in ["DualFilter"]:
+            if args.algorithm in ["DualFilter", "TAPER", "DAPPER"]:
                 test_dataset = train_utils.TextDataset(
                     test_df[args.text_col], test_df[args.domain_col], args.model_id)
             else:
@@ -293,7 +300,8 @@ class Trainer():
         step_optimal = -1
         first_stage_step_frac = hparams.get('first_stage_step_frac', 0)
         transition_step = int(first_stage_step_frac * n_steps)
-        attribute_prediction = args.algorithm in ["DualFilter"]
+        attribute_prediction = args.algorithm in [
+            "DualFilter", "TAPER", "DAPPER"]
 
         step = start_step
         while step < n_steps:
@@ -302,7 +310,7 @@ class Trainer():
                 val_metrics_optimal = -1
                 es_cnt = 0
                 step_optimal = -1
-                if args.algorithm in ["DualFilter"]:
+                if args.algorithm in ["DualFilter", "TAPER", "DAPPER"]:
                     test_dataset = train_utils.TextDataset(
                         test_df[args.text_col], test_df[args.label_col], args.model_id)
                     test_loader = DataLoader(
@@ -332,19 +340,19 @@ class Trainer():
                     results[key] = np.mean(val)
 
                 train_results = train_utils.evaluate(algorithm=algorithm,
-                                              loaders=eval_loaders_train,
-                                              num_classes=args.num_classes,
-                                              device=device,
-                                              attribute_prediction=attribute_prediction,
-                                              subset_name='train',
-                                              loader_names=train_loader_names)
+                                                     loaders=eval_loaders_train,
+                                                     num_classes=args.num_classes,
+                                                     device=device,
+                                                     attribute_prediction=attribute_prediction,
+                                                     subset_name='train',
+                                                     loader_names=train_loader_names)
                 val_results = train_utils.evaluate(algorithm=algorithm,
-                                            loaders=eval_loaders_val,
-                                            num_classes=args.num_classes,
-                                            device=device,
-                                            attribute_prediction=attribute_prediction,
-                                            subset_name='val',
-                                            loader_names=val_loader_names)
+                                                   loaders=eval_loaders_val,
+                                                   num_classes=args.num_classes,
+                                                   device=device,
+                                                   attribute_prediction=attribute_prediction,
+                                                   subset_name='val',
+                                                   loader_names=val_loader_names)
                 results.update(train_results)
                 results.update(val_results)
 
@@ -360,7 +368,7 @@ class Trainer():
                     train_utils.print_row(results_keys, colwidth=12)
                     last_results_keys = results_keys
                 train_utils.print_row([results[key] for key in results_keys],
-                               colwidth=12)
+                                      colwidth=12)
 
                 results.update({
                     'args': args
@@ -368,14 +376,14 @@ class Trainer():
 
                 if test_loader:
                     test_results = train_utils.evaluate(algorithm=algorithm,
-                                                 loaders=test_loader,
-                                                 num_classes=args.num_classes,
-                                                 device=device,
-                                                 subset_name='test',
-                                                 loader_names=test_loader_names,
-                                                 attribute_prediction=attribute_prediction,
-                                                 attributes=attribute_test,
-                                                 sample_ids=test_ids)
+                                                        loaders=test_loader,
+                                                        num_classes=args.num_classes,
+                                                        device=device,
+                                                        subset_name='test',
+                                                        loader_names=test_loader_names,
+                                                        attribute_prediction=attribute_prediction,
+                                                        attributes=attribute_test,
+                                                        sample_ids=test_ids)
                     results.update(test_results)
 
                 if args.wandb:
@@ -406,7 +414,7 @@ class Trainer():
 
                 if es_cnt > args.es_patience:
                     # es for JTT & DFR 1st stage
-                    if args.algorithm in ["JTT", "DFR", "DualFilter"] and step < transition_step:
+                    if args.algorithm in ["JTT", "DFR", "DualFilter", "TAPER", "DAPPER"] and step < transition_step:
                         # skip to the end of the 1st stage
                         step = transition_step - 1
                         algorithm.step = transition_step

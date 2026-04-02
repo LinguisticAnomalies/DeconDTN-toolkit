@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "decon_dtn_toolkit"
-version = "0.1.0"
+version = "0.1.1"
 description = "A toolkit for addressing confounding effects in text classification problems"
 readme = "README.md"
 license = "MIT"

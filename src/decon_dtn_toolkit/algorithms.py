@@ -1187,13 +1187,14 @@ class DualFilter(Algorithm):
         self.step = 0
         self.switch_step = int(0.5 * hparams['steps'])
         self.hparams = hparams
+        self.num_classes = num_classes
 
         self.device = torch.device(
             "cuda" if torch.cuda.is_available() else "cpu")
         self.featurizer = networks.Featurizer(input_shape, self.hparams)
         self.classifier = networks.Classifier(
             self.featurizer.n_outputs,
-            num_classes,
+            num_domains,
             self.hparams['nonlinear_classifier'])
         self.reference_model = torch.nn.Sequential(OrderedDict(
             [
@@ -1273,8 +1274,15 @@ class DualFilter(Algorithm):
                 # checkpointing cum_delta_c
                 self.cum_delta_c = copy.deepcopy(self.cum_delta)
                 # reinitalize
-                self.ft_model = copy.deepcopy(
-                    self.reference_model).to(self.device)
+                classifier = networks.Classifier(
+                    self.featurizer.n_outputs,
+                    self.num_classes,
+                    self.hparams['nonlinear_classifier'])
+                self.ft_model = torch.nn.Sequential(OrderedDict(
+                    [
+                        ("featurizer", self.featurizer),
+                        ("classifier", classifier)
+                    ]))
                 self.cum_delta = {name: torch.zeros_like(weight).to(
                     self.device) for name, weight in self.reference_w.items()}
                 self.optimizer = torch.optim.AdamW(
@@ -1342,3 +1350,113 @@ class DualFilter(Algorithm):
             return self.ft_model_masked(x)
         else:
             return self.ft_model(x)
+
+
+class AbstractPER(Algorithm):
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(AbstractPER, self).__init__(input_shape, num_classes, num_domains,
+                                           hparams)
+        self.step = 0
+        self.switch_step = int(0.5 * hparams['steps'])
+        self.hparams = hparams
+        self.num_classes = num_classes
+
+        self.device = torch.device(
+            "cuda" if torch.cuda.is_available() else "cpu")
+        self.featurizer = networks.Featurizer(input_shape, self.hparams)
+        classifier = networks.Classifier(
+            self.featurizer.n_outputs,
+            num_domains,
+        )
+        self.base_model = torch.nn.Sequential(OrderedDict(
+            [
+                ("featurizer", self.featurizer),
+                ("classifier", classifier)
+            ])).to(self.device)
+        self.ft_model = copy.deepcopy(self.base_model).to(self.device)
+        self.optimizer = torch.optim.Adam(
+            self.ft_model.parameters(), lr=self.hparams["lr"])
+        self.apper = None
+        self.vector_source = None
+        self.t_lambda = self.hparams['t_lambda']
+
+    def update(self, minibatches):
+        all_x = torch.cat([x for x, y in minibatches])
+
+        if self.step < self.switch_step:
+            # task 1: provenance prediction
+            all_d = torch.cat([
+                torch.full((x.shape[0],), i,
+                           dtype=torch.int64, device=self.device)
+                for i, (x, y) in enumerate(minibatches)
+            ])
+
+            logits_d = self.ft_model(all_x)
+            loss = F.cross_entropy(logits_d, all_d)
+        else:
+            if self.step == self.switch_step:
+                # switch to label prediction
+                # vector_source = lambda_1 * weight_source - weight_base
+                self.vector_source = self.amplify_weights(
+                    self.ft_model, self.base_model, self.t_lambda)
+                # initialize label prediction label
+                classifier = networks.Classifier(
+                    self.featurizer.n_outputs,
+                    self.num_classes,
+                )
+                self.ft_model = torch.nn.Sequential(OrderedDict(
+                    [
+                        ("featurizer", self.featurizer),
+                        ("classifier", classifier)
+                    ])).to(self.device)
+                self.optimizer = torch.optim.Adam(
+                    self.ft_model.parameters(), lr=self.hparams["lr"])
+
+            # task 2: label prediction
+            all_y = torch.cat([y for x, y in minibatches])
+            logtis_y = self.ft_model(all_x)
+            loss = F.cross_entropy(logtis_y, all_y)
+
+        self.optimizer.zero_grad()
+        loss.backward()
+        self.optimizer.step()
+        if self.step >= self.switch_step:
+            # unlearned_model = weight_base - vector_source + vector_main
+            #                 = weight_base - vector_source + (lambda_2 * weight_main - weight_base)
+            #                 = lambda_2 * weight_main - vector_source
+            self.apper = self.amplify_weights(
+                self.ft_model, self.vector_source, 1.0)
+        self.step += 1
+        return {"loss": loss.item()}
+
+    def amplify_weights(self, weights, weights_base, magnitude=1.0):
+        result = copy.deepcopy(weights_base)
+
+        with torch.no_grad():
+            for (name, weight), (_, weight_base), (_, result_param) in zip(
+                weights.named_parameters(),
+                weights_base.named_parameters(),
+                result.named_parameters()
+            ):
+                diff = (weight - weight_base) * magnitude
+                result_param.copy_(diff)
+                del diff
+        return result
+
+    def predict(self, x):
+        if self.step > self.switch_step:
+            return self.apper(x)
+        else:
+            return self.ft_model(x)
+
+
+class TAPER(AbstractPER):
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(TAPER, self).__init__(input_shape, num_classes, num_domains,
+                                    hparams)
+        
+
+class DAPPER(AbstractPER):
+    def __init__(self, input_shape, num_classes, num_domains, hparams):
+        super(DAPPER, self).__init__(input_shape, num_classes, num_domains,
+                                    hparams)

@@ -41,6 +41,8 @@ The [**currently available algorithms**](src/decon_dtn_toolkit/algorithms.py) ar
 * Optimal Representations for Covariate Shift (**CAD** & **CondCAD**, [Ruan et al., 2022](https://arxiv.org/abs/2201.00057))
 * Backdoor Adjustment (**BackDoor**, [Ding et al., 2024](https://pmc.ncbi.nlm.nih.gov/articles/PMC10785933/))
 * Dual Filter (**DualFilter**, [Sheng et al., 2025](https://aclanthology.org/2025.acl-long.514/))
+* Task Arithmetic for Provenance Effect Reduction (**TAPER**, [Ding et al., 2025](https://www.sciencedirect.com/science/article/pii/S1532046425000875))
+* Dominance-Aligned Polarized Provenance Effect Reduction (**DAPPER**, [Ding et al., 2025](https://www.sciencedirect.com/science/article/pii/S1532046425000875))
 
 Send us a PR to add your algorithm! Our implementations use the hyper-parameter grids [described here](src/decon_dtn_toolkit//hparams_registry.py).
 
