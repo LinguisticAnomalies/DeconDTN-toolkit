@@ -1,17 +1,13 @@
 import itertools
 import unittest
 
-
-from decon_dtn_toolkit import datasets
-from decon_dtn_toolkit import hparams_registry
-from decon_dtn_toolkit import algorithms
-from tests import utils
-
 from parameterized import parameterized
+
+from decon_dtn_toolkit import algorithms, datasets, hparams_registry
+from tests import utils
 
 
 class TestAlgorithms(unittest.TestCase):
-
     @parameterized.expand(itertools.product(utils.DEBUG_DATASETS, algorithms.ALGORITHMS))
     def test_init_update_predict(self, dataset_name, algorithm_name):
         """Test that a given algorithm inits, updates and predicts without raising
@@ -26,10 +22,8 @@ class TestAlgorithms(unittest.TestCase):
         minibatches = utils.make_minibatches(dataset, batch_size)
         algorithm_class = algorithms.get_algorithm_class(algorithm_name)
         input_shape, num_classes, num_domains = len(dataset.text_col), dataset.n_label, dataset.n_attribute
-        algorithm = algorithm_class(input_shape, num_classes, num_domains,
-            hparams).cuda()
-        for _ in range(3):
+        algorithm = algorithm_class(input_shape, num_classes, num_domains, hparams).cuda()
+        for _ in range(5):
             self.assertIsNotNone(algorithm.update(minibatches))
         algorithm.eval()
-        self.assertEqual(list(algorithm.predict(minibatches[0][0]).shape),
-            [batch_size, num_classes])
+        self.assertEqual(list(algorithm.predict(minibatches[0][0]).shape), [batch_size, num_classes])

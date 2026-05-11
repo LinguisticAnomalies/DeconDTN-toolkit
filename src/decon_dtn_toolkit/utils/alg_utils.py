@@ -1,10 +1,11 @@
-import torch
-from numbers import Number
-from collections import OrderedDict
 import operator
+from collections import OrderedDict
+from numbers import Number
+
+import torch
 
 
-def track_layers(model, n: int = -1, classifier: bool = True, emb: bool = True):
+def track_layers(model: torch.nn.Module, n: int = -1, classifier: bool = True, emb: bool = True):
     """
     Args:
         model: The Sequential model (featurizer + classifier)
@@ -27,7 +28,6 @@ def track_layers(model, n: int = -1, classifier: bool = True, emb: bool = True):
                 layer_indices.add(idx)
 
     sorted_layers = sorted(list(layer_indices))
-    total_layers = len(sorted_layers)
 
     # Determine which layer indices to keep based on n
     if n == -1:
@@ -37,7 +37,7 @@ def track_layers(model, n: int = -1, classifier: bool = True, emb: bool = True):
         keep_indices = sorted_layers[-n:] if n > 0 else []
 
     # 2. Filter parameters
-    for name, param in named_params:
+    for name, _ in named_params:
         # Handle Embeddings
         if emb and "embeddings" in name:
             selected_params.append(name)
@@ -101,6 +101,12 @@ class ParamDict(OrderedDict):
 
 
 def random_pairs_of_minibatches(minibatches):
+    """Create random pairs of minibatches for Mixup.
+
+    Pairs each minibatch with another by randomly shuffling indices and
+    pairing consecutive elements (wrapping around). Both minibatches in
+    each pair are truncated to the shorter of the two lengths.
+    """
     perm = torch.randperm(len(minibatches)).tolist()
     pairs = []
 

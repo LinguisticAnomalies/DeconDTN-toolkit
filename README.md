@@ -4,13 +4,13 @@
 </div>
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-![PyPI - Python Version](https://img.shields.io/pypi/pyversions/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Ftest.pypi.org)
-![PyPI - Version](https://img.shields.io/pypi/v/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Ftest.pypi.org)
+![PyPI - Python Version](https://img.shields.io/pypi/pyversions/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Fpypi.org)
+![PyPI - Version](https://img.shields.io/pypi/v/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Fpypi.org)
 
 
 DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification.
 
-[**[Docs]**](/docs/) [**[Dataset Access]**](DATASETS.md)
+[**[Docs]**](https://LinguisticAnomalies.github.io/decon_dtn_toolkit)
 
 ### Features
 If a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. 
@@ -62,15 +62,13 @@ The [**currently available datasets**](src/decon_dtn_toolkit/datasets.py) are:
 
 ### Prerequisites
 - Ubuntu 18.04 or higher
-- CUDA 12.1 or higher
+- CUDA 11.8 or higher
 - Python 3.10 or higher
 - pip
 
 ### Python Package
 ```bash
-pip install --index-url https://test.pypi.org/simple/ \
-            --extra-index-url https://pypi.org/simple/ \
-            decon-dtn-toolkit
+pip install decon-dtn-toolkit
 ```
 
 ### From source
@@ -142,13 +140,10 @@ model = Trainer(dataset=dataset, config=config)
 model.train()
 ```
 
-## Unittest
-```bash
-python -m unittest discover
-```
-
 ## Acknowledgement
 This project is built upon
+
+- [cookiecutter-pypackage](https://github.com/audreyfeldroy/cookiecutter-pypackage) - Cookiecutter template for a Python package with production-ready CI and automated PyPI publishing.
 - [DomainBed](https://github.com/facebookresearch/DomainBed) - A PyTorch suite containing benchmark datasets and algorithms for domain generalization in computer vision - MIT license
 - [WILDS](https://github.com/p-lambda/wilds) - A benchmark of in-the-wild distribution shifts spanning diverse data modalities and applications - MIT license
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
@@ -183,6 +178,8 @@ Below are citations of the DeconDTN line of work.
 ```
 
 ## Key Contributors (listed alphabetically)
+Serguei Pakhomov
+
 Trevor Cohen
 
 Xiruo Ding

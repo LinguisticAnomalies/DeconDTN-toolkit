@@ -1,6 +1,7 @@
 import argparse
-from decon_dtn_toolkit.trainer import TrainConfig, Trainer
+
 from decon_dtn_toolkit import datasets
+from decon_dtn_toolkit.trainer import TrainConfig, Trainer
 
 
 def main(args):
@@ -16,45 +17,39 @@ def main(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--algorithm", type=str, default='ERM')
-    parser.add_argument("--model_id", type=str,
-                        default='google-bert/bert-base-uncased')
-    parser.add_argument('--hparams', type=str,
-                        help='JSON-serialized hparams dict', default="{}")
-    parser.add_argument('--dataset', type=str, default="SHAC_test")
-    parser.add_argument('--root', type=str, default="")
-    parser.add_argument('--steps', type=int, default=500,
-                        help='Number of steps.')
-    parser.add_argument('--checkpoint_freq', type=int, default=50,
-                        help='Checkpoint every N steps.')
-    parser.add_argument('--output_dir', type=str, default="train_output")
-    parser.add_argument('--skip_model_save', action='store_true')
-    parser.add_argument('--hparams_seed', type=int, default=0,
-                        help='Seed for random hparams (0 means "default hparams")')
-    parser.add_argument('--trial_seed', type=int, default=0,
-                        help='Trial number (used for seeding split_dataset and '
-                        'random_hparams).')
-    parser.add_argument('--seed', type=int, default=0,
-                        help='Seed for everything else')
-    parser.add_argument('--save_model_every_checkpoint', action='store_true')
-    parser.add_argument('--es_criteria', type=str,
-                        default="IIDWorstAccuracy")
-    parser.add_argument('--es_patience', type=int,
-                    default=2)
-    parser.add_argument('--algorithm_dict', type=str, default=None)
-    parser.add_argument('--batch_size', type=int, default=32)
-    parser.add_argument('--num_workers', type=int, default=8)
-    parser.add_argument('--wandb', action='store_true')
+    parser.add_argument("--algorithm", type=str, default="ERM")
+    parser.add_argument("--model_id", type=str, default="google-bert/bert-base-uncased")
+    parser.add_argument("--hparams", type=str, help="JSON-serialized hparams dict", default="{}")
+    parser.add_argument("--dataset", type=str, default="SHAC_test")
+    parser.add_argument("--root", type=str, default="")
+    parser.add_argument("--steps", type=int, default=500, help="Number of steps.")
+    parser.add_argument("--checkpoint_freq", type=int, default=50, help="Checkpoint every N steps.")
+    parser.add_argument("--output_dir", type=str, default="train_output")
+    parser.add_argument("--skip_model_save", action="store_true")
+    parser.add_argument(
+        "--hparams_seed", type=int, default=0, help='Seed for random hparams (0 means "default hparams")'
+    )
+    parser.add_argument(
+        "--trial_seed", type=int, default=0, help="Trial number (used for seeding split_dataset and random_hparams)."
+    )
+    parser.add_argument("--seed", type=int, default=0, help="Seed for everything else")
+    parser.add_argument("--save_model_every_checkpoint", action="store_true")
+    parser.add_argument("--es_criteria", type=str, default="IIDWorstAccuracy")
+    parser.add_argument("--es_patience", type=int, default=2)
+    parser.add_argument("--algorithm_dict", type=str, default=None)
+    parser.add_argument("--batch_size", type=int, default=32)
+    parser.add_argument("--num_workers", type=int, default=8)
+    parser.add_argument("--wandb", action="store_true")
 
     # Dataset Config
-    parser.add_argument('--train_size', type=float, default=0.6)
-    parser.add_argument('--validation_size', type=float, default=0.2)
-    parser.add_argument('--test_size', type=float, default=0.2)
-    parser.add_argument('--n_test_env', type=int, default=10)
-    parser.add_argument('--alpha_train', type=float, default=0.25)
-    parser.add_argument('--alpha_test', type=float, default=None)
-    parser.add_argument('--pz', type=float, default=0.5)
-    parser.add_argument('--py', type=float, default=0.5)
+    parser.add_argument("--train_size", type=float, default=0.6)
+    parser.add_argument("--validation_size", type=float, default=0.2)
+    parser.add_argument("--test_size", type=float, default=0.2)
+    parser.add_argument("--n_test_env", type=int, default=10)
+    parser.add_argument("--alpha_train", type=float, default=0.25)
+    parser.add_argument("--alpha_test", type=float, default=None)
+    parser.add_argument("--pz", type=float, default=0.5)
+    parser.add_argument("--py", type=float, default=0.5)
 
     args = parser.parse_args()
 

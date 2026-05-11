@@ -1,16 +1,17 @@
-import os
-import json
-import pandas as pd
 import argparse
+import json
+import os
+
+import pandas as pd
+
 from scripts.utils import load_hparam_table, load_records
 
-
 HPARAMS_TO_TEXT = {
-    "ERM":{
+    "ERM": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
     },
-    "DANN":{
+    "DANN": {
         "lr_d": "discriminator learning rate",
         "lr_g": "generator learning rate",
         "weight_decay": "weight decay",
@@ -22,9 +23,9 @@ HPARAMS_TO_TEXT = {
         "mlp_depth": "discriminator depth",
         "mlp_dropout": "discriminator dropout",
         "grad_penalty": "gradient penalty",
-        "beta1": r"adam $\beta_{1}$"
+        "beta1": r"adam $\beta_{1}$",
     },
-    "CDANN":{
+    "CDANN": {
         "lr_d": "discriminator learning rate",
         "lr_g": "generator learning rate",
         "weight_decay": "weight decay",
@@ -36,85 +37,55 @@ HPARAMS_TO_TEXT = {
         "mlp_depth": "discriminator depth",
         "mlp_dropout": "discriminator dropout",
         "grad_penalty": "gradient penalty",
-        "beta1": r"adam $\beta_{1}$"
+        "beta1": r"adam $\beta_{1}$",
     },
-    "Fish":{
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "meta_lr": "meta learning rate"
-    },
+    "Fish": {"lr": "learning rate", "weight_decay": "weight decay", "meta_lr": "meta learning rate"},
     "IRM": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
         "irm_lambda": "lambda",
-        "irm_penalty_anneal_iters": "iterations of penalty annealing"
+        "irm_penalty_anneal_iters": "iterations of penalty annealing",
     },
-    "Mixup": {
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "mixup_alpha": "alpha",
-        "mmd_gamma": "gamma"
-    },
-    "MMD": {
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "mmd_gamma": "gamma"
-    },
-    "CORAL": {
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "mmd_gamma": "gamma"
-    },
-    "MTL": {
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "mtl_ema": "exponential moving average"
-    },
-    "CAD":{
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "lmbda": "lambda",
-        "temperature": "temperature"
-    },
-    "GroupDRO":{
-        "lr": "learning rate",
-        "weight_decay": "weight decay",
-        "groupdro_eta": "eta"
-    },
-    "LISA":{
+    "Mixup": {"lr": "learning rate", "weight_decay": "weight decay", "mixup_alpha": "alpha", "mmd_gamma": "gamma"},
+    "MMD": {"lr": "learning rate", "weight_decay": "weight decay", "mmd_gamma": "gamma"},
+    "CORAL": {"lr": "learning rate", "weight_decay": "weight decay", "mmd_gamma": "gamma"},
+    "MTL": {"lr": "learning rate", "weight_decay": "weight decay", "mtl_ema": "exponential moving average"},
+    "CAD": {"lr": "learning rate", "weight_decay": "weight decay", "lmbda": "lambda", "temperature": "temperature"},
+    "GroupDRO": {"lr": "learning rate", "weight_decay": "weight decay", "groupdro_eta": "eta"},
+    "LISA": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
         "LISA_alpha": "alpha",
         "LISA_p_sel": "intra-domain mixup ratio",
         "LISA_mixup_method": "mixup method",
     },
-    "JTT":{
+    "JTT": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
         "first_stage_step_frac": "first stage fraction",
-        "jtt_lambda": r"lambda $l_{2}$ penalty"
+        "jtt_lambda": r"lambda $l_{2}$ penalty",
     },
-    "DFR":{
+    "DFR": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
         "first_stage_step_frac": "first stage fraction",
-        "dfr_reg": r"second stage $l_{2}$ penalty"
+        "dfr_reg": r"second stage $l_{2}$ penalty",
     },
-    "LfF":{
+    "LfF": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
         "first_stage_step_frac": "first stage fraction",
-        "LfF_q": "amplification degree"
+        "LfF_q": "amplification degree",
     },
-    "DownSampling":{
+    "DownSampling": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
     },
-    "UpSampling":{
+    "UpSampling": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
     },
-    "DualFilter":{
+    "DualFilter": {
         "lr": "learning rate",
         "weight_decay": "weight decay",
         "mask_threshold": "mask threshold",
@@ -123,77 +94,83 @@ HPARAMS_TO_TEXT = {
         "steps_warm_up": "warm up steps",
         "mask_emb": "embedding mask",
         "mask_clf": "classifier mask",
-        "first_stage_step_frac": "first stage fraction"
-    }
+        "first_stage_step_frac": "first stage fraction",
+    },
 }
 
 IGNORE_LIST = [
-    "batch_size", 
-    "model_id", 
-    "nonlinear_classifier", 
+    "batch_size",
+    "model_id",
+    "nonlinear_classifier",
     "steps",
     # unused by CAD
-    "is_normalized", 
-    "is_project", 
-    "is_flipped"
+    "is_normalized",
+    "is_project",
+    "is_flipped",
 ]
 
 
 DATASETS_TO_TEXT = {
     "Amazon_Reviews_2018": "AmazonReviews",
-    "MIMIC_III_SubpopBench": "MIMICIII_SubpopBench",
-    "MIMIC_III_Location": "MIMICIII_Location"
+    "MIMIC_III_SubpopBench": "MIMIC-SubpopBench",
+    "MIMIC_III_Location": "MIMIC-Location",
 }
 
 
 def to_longtable_latex(df, rows_per_table=45):
     def format_value(v):
         if not isinstance(v, (int, float)) or isinstance(v, bool):
-            return str(v).replace('_', r'\_')
+            return str(v).replace("_", r"\_")
         if v == 0:
             return "0"
-        
+
         if isinstance(v, int):
             return str(v)
-        
+
         if abs(v) <= 0.01 or abs(v) >= 100:
             return f"{v:.1e}"
-        
+
         # Standard formatting for mid-range floats
         if isinstance(v, float):
             return f"{v:.1f}"
         return str(v)
+
     df = df.copy()
     rows = []
     for _, row in df.iterrows():
-        for p, v in row['hparams'].items():
+        for p, v in row["hparams"].items():
             if p in IGNORE_LIST:
                 continue
 
-            rows.append({
-                'Algorithm': row['algorithm'],
-                'Parameter': HPARAMS_TO_TEXT[row['algorithm']][p] if p in HPARAMS_TO_TEXT[row['algorithm']].keys() else p,
-                'Dataset': DATASETS_TO_TEXT[row['dataset']] if row['dataset'] in DATASETS_TO_TEXT.keys() else row['dataset'],
-                'Value': format_value(v)
-            })
-    
-    pivot_df = pd.DataFrame(rows).pivot(index=['Algorithm', 'Parameter'], columns='Dataset', values='Value')
+            rows.append(
+                {
+                    "Algorithm": row["algorithm"],
+                    "Parameter": HPARAMS_TO_TEXT[row["algorithm"]][p]
+                    if p in HPARAMS_TO_TEXT[row["algorithm"]].keys()
+                    else p,
+                    "Dataset": DATASETS_TO_TEXT[row["dataset"]]
+                    if row["dataset"] in DATASETS_TO_TEXT.keys()
+                    else row["dataset"],
+                    "Value": format_value(v),
+                }
+            )
+
+    pivot_df = pd.DataFrame(rows).pivot(index=["Algorithm", "Parameter"], columns="Dataset", values="Value")
     num_ds = len(pivot_df.columns)
     ds_names = " & ".join([f"\\textbf{{{c}}}" for c in pivot_df.columns])
-    
+
     latex_rows = []
-    algorithms = pivot_df.index.get_level_values('Algorithm').unique()
-    
+    algorithms = pivot_df.index.get_level_values("Algorithm").unique()
+
     for algo in algorithms:
         algo_params = pivot_df.loc[algo]
-        n_params = len(algo_params)
         for i, (param, values) in enumerate(algo_params.iterrows()):
             val_str = " & ".join([str(v) for v in values])
             prefix = f"\\textbf{{{algo}}}" if i == 0 else ""
             latex_rows.append(f"{prefix} & {param} & {val_str} \\\\")
         latex_rows.append("\\midrule")
 
-        chunks = [latex_rows[i:i + rows_per_table] for i in range(0, len(latex_rows), rows_per_table)]
+        chunks = [latex_rows[i : i + rows_per_table] for i in range(0, len(latex_rows), rows_per_table)]
         latex_tables = []
 
         for idx, chunk in enumerate(chunks):
@@ -207,10 +184,10 @@ def to_longtable_latex(df, rows_per_table=45):
 \\centering
   \\small
   \\caption{{Hyperparameters and Optimal Values{suffix}}}
-  \\begin{{tabular}}{{ll{'c' * num_ds}}}
+  \\begin{{tabular}}{{ll{"c" * num_ds}}}
     \\toprule
     \\textbf{{Algorithm}} & \\textbf{{Parameter}} & \\multicolumn{{{num_ds}}}{{c}}{{\\textbf{{Optimal Value}}}} \\\\
-    \\cmidrule(lr){{3-{num_ds+2}}}
+    \\cmidrule(lr){{3-{num_ds + 2}}}
     & & {ds_names} \\\\
     \\midrule
     {" ".join(chunk)}
@@ -219,31 +196,35 @@ def to_longtable_latex(df, rows_per_table=45):
 \\end{{table*}}
 """
             latex_tables.append(table_str)
-    
+
     return "\n".join(latex_tables)
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--output_dir', type=str, default="train_output")
-    parser.add_argument('--depth', type=int, default=2)
-    parser.add_argument('--criteria', type=str, default='val_acc_worst')
-    parser.add_argument('--rows_per_table', type=int, default=55)
+    parser.add_argument("--output_dir", type=str, default="train_output")
+    parser.add_argument("--depth", type=int, default=2)
+    parser.add_argument("--criteria", type=str, default="val_acc_worst")
+    parser.add_argument("--rows_per_table", type=int, default=55)
+    parser.add_argument("--datasets", type=str, nargs="+", default=None)
     args = parser.parse_args()
 
     results = load_records(args.output_dir, depth=args.depth)
     table = load_hparam_table(results)
-    idx = table.groupby(['dataset', 'algorithm'])[args.criteria].idxmax()
-    optimal_hparam = table.loc[idx][['dataset', 'algorithm', 'hparams']]
-    
+    idx = table.groupby(["dataset", "algorithm"])[args.criteria].idxmax()
+    optimal_hparam = table.loc[idx][["dataset", "algorithm", "hparams"]]
+    if args.datasets:
+        optimal_hparam = optimal_hparam[optimal_hparam["dataset"].isin(args.datasets)]
+
     hparam_dict = {}
     for _, row in optimal_hparam.iterrows():
-        ds = row['dataset']
-        algo = row['algorithm']
-        params = row['hparams']
+        ds = row["dataset"]
+        algo = row["algorithm"]
+        params = row["hparams"]
         if ds not in hparam_dict:
             hparam_dict[ds] = {}
         hparam_dict[ds][algo] = params
-    with open(os.path.join(args.output_dir, 'optimal_hparams.json'), 'w') as f:
+    with open(os.path.join(args.output_dir, "optimal_hparams.json"), "w") as f:
         json.dump(hparam_dict, f, indent=4)
 
     print(to_longtable_latex(optimal_hparam, rows_per_table=args.rows_per_table))

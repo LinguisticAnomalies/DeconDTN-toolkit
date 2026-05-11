@@ -1,59 +1,54 @@
-from typing import Dict, List, Optional, Tuple, Union, Set
-import logging
-import pandas as pd
-import numpy as np
-from pathlib import Path
-from prettytable import PrettyTable
-import itertools
-import os
 import glob
+import itertools
+import logging
+import os
+from pathlib import Path
+from typing import cast
 
+import numpy as np
+import pandas as pd
+from prettytable import PrettyTable
 
 # Configure logging
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)-5s %(message)s",
-    datefmt="%Y/%m/%d %H:%M:%S"
-)
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)-5s %(message)s", datefmt="%Y/%m/%d %H:%M:%S")
 logger = logging.getLogger(__name__)
 
 
-def calc_conditional_prob(df: pd.DataFrame, z_value: int, label_col='target', domain_col='confounder') -> float:
+def calc_conditional_prob(df: pd.DataFrame, z_value: int, label_col="target", domain_col="confounder") -> float:
     """Calculate P(Y=1|Z=z)"""
     subset = df[df[domain_col] == z_value]
     return len(subset[subset[label_col] == 1]) / (len(subset) + 1e-9)
 
 
-def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, List[pd.DataFrame]], test_ids: Optional[List[np.array]] = None,
-                       val_df: Optional[pd.DataFrame] = None, label_col='target', domain_col='confounder') -> None:
+def print_pretty_table(
+    train_df: pd.DataFrame,
+    test_dfs: pd.DataFrame | list[pd.DataFrame],
+    test_ids: list[np.ndarray] | None = None,
+    val_df: pd.DataFrame | None = None,
+    label_col="target",
+    domain_col="confounder",
+) -> None:
 
     # Train df
     p_z1_train = calc_conditional_prob(train_df, 1, label_col, domain_col)
     p_z0_train = calc_conditional_prob(train_df, 0, label_col, domain_col)
-    n_z1_train_pos = len(
-        train_df[(train_df[domain_col] == 1) & (train_df[label_col] == 1)])
-    n_z0_train_pos = len(
-        train_df[(train_df[domain_col] == 0) & (train_df[label_col] == 1)])
+    n_z1_train_pos = len(train_df[(train_df[domain_col] == 1) & (train_df[label_col] == 1)])
+    n_z0_train_pos = len(train_df[(train_df[domain_col] == 0) & (train_df[label_col] == 1)])
     # total train and test samples
     n_train = len(train_df)
 
     table = PrettyTable()
-    table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)",
-                         "Z=1 (# samples)", " # total samples"]
-    table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})",
-                  f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train])
+    table.field_names = ["P(Y=1|Z)", "Z=0 (# samples)", "Z=1 (# samples)", " # total samples"]
+    table.add_row(["Train", f"{p_z0_train:.2f} ({n_z0_train_pos})", f"{p_z1_train:.2f} ({n_z1_train_pos})", n_train])
 
     # Val df
     if val_df is not None:
         p_z1_val = calc_conditional_prob(val_df, 1, label_col, domain_col)
         p_z0_val = calc_conditional_prob(val_df, 0, label_col, domain_col)
-        n_z1_val_pos = len(
-            val_df[(val_df[domain_col] == 1) & (val_df[label_col] == 1)])
-        n_z0_val_pos = len(
-            val_df[(val_df[domain_col] == 0) & (val_df[label_col] == 1)])
+        n_z1_val_pos = len(val_df[(val_df[domain_col] == 1) & (val_df[label_col] == 1)])
+        n_z0_val_pos = len(val_df[(val_df[domain_col] == 0) & (val_df[label_col] == 1)])
         n_val = len(val_df)
-        table.add_row(
-            ["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
+        table.add_row(["Validation", f"{p_z0_val:.2f} ({n_z0_val_pos})", f"{p_z1_val:.2f} ({n_z1_val_pos})", n_val])
 
     # Test df
     if isinstance(test_dfs, pd.DataFrame):
@@ -64,22 +59,26 @@ def print_pretty_table(train_df: pd.DataFrame, test_dfs: Union[pd.DataFrame, Lis
         else:
             test_dfs = [test_dfs.loc[ids] for ids in test_ids]
     for test_df in test_dfs:
-        n_z1_test_pos = len(
-            test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])
-        n_z0_test_pos = len(
-            test_df[(test_df[domain_col] == 0) & (test_df[label_col] == 1)])
+        n_z1_test_pos = len(test_df[(test_df[domain_col] == 1) & (test_df[label_col] == 1)])
+        n_z0_test_pos = len(test_df[(test_df[domain_col] == 0) & (test_df[label_col] == 1)])
         n_test = len(test_df)
         p_z1_test = calc_conditional_prob(test_df, 1, label_col, domain_col)
         p_z0_test = calc_conditional_prob(test_df, 0, label_col, domain_col)
-        alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float('inf')
-        table.add_row([f"Test (log alpha ={np.log10(alpha_test):.2f})",
-                      f"{p_z0_test:.2f} ({n_z0_test_pos})", f"{p_z1_test:.2f} ({n_z1_test_pos})", n_test])
+        alpha_test = p_z1_test / p_z0_test if p_z0_test > 0 else float("inf")
+        table.add_row(
+            [
+                f"Test (log alpha ={np.log10(alpha_test):.2f})",
+                f"{p_z0_test:.2f} ({n_z0_test_pos})",
+                f"{p_z1_test:.2f} ({n_z1_test_pos})",
+                n_test,
+            ]
+        )
 
-    print(rf"Distribution of Generated Datasets:")
+    print(r"Distribution of Generated Datasets:")
     print(table)
 
 
-def scale_matrix_to_n(joint_distribution: Union[List[float], np.array], n: int) -> np.array:
+def scale_matrix_to_n(joint_distribution: list[float] | np.ndarray, n: int) -> np.ndarray:
     """
     Convert the joint distribution to a sample size matrix that sums up to n
 
@@ -90,7 +89,7 @@ def scale_matrix_to_n(joint_distribution: Union[List[float], np.array], n: int) 
         n (int): The sum of the sample size matrix
 
     Returns:
-        np.array: A sample size matrix that follows the joint distribution and sums up to n 
+        np.array: A sample size matrix that follows the joint distribution and sums up to n
     """
     # Scale the matrix
     scaled_matrix = joint_distribution * n
@@ -110,16 +109,13 @@ def scale_matrix_to_n(joint_distribution: Union[List[float], np.array], n: int) 
     return sample_matrix
 
 
-def get_attribute_label_cnt(data: pd.DataFrame,
-                            attribute_col: str,
-                            label_col: str,
-                            n_attribute: int,
-                            n_label: int
-                            ) -> np.array:
+def get_attribute_label_cnt(
+    data: pd.DataFrame, attribute_col: str, label_col: str, n_attribute: int, n_label: int
+) -> np.ndarray:
     """
     Calculate the count of each attribute-label combination in the dataset.
 
-    Return a 2D array where each cell [i, j] represents the count of 
+    Return a 2D array where each cell [i, j] represents the count of
     samples where the attribute value equals i and the label value equals j.
 
     Args:
@@ -130,7 +126,7 @@ def get_attribute_label_cnt(data: pd.DataFrame,
         n_label (int): The number of expected labels in the Dataframe
 
     Returns:
-        np.array: A 2D array of shape (n_attribute, n_label) where each element 
+        np.array: A 2D array of shape (n_attribute, n_label) where each element
             represents the count of samples for a specific attribute-label combination
 
     Note:
@@ -140,14 +136,14 @@ def get_attribute_label_cnt(data: pd.DataFrame,
     for attribute in sorted(data[attribute_col].unique()):
         for label in sorted(data[label_col].unique()):
             attribute_label_cnt[attribute][label] = len(
-                data[(data[attribute_col] == attribute) & (data[label_col] == label)])
+                data[(data[attribute_col] == attribute) & (data[label_col] == label)]
+            )
     return attribute_label_cnt
 
 
-def get_alpha_boundary(prior_y: float,
-                       prior_z: float,
-                       alpha_empirical_min: float = 0.1,
-                       alpha_empirical_max: float = 10) -> Tuple[float, float]:
+def get_alpha_boundary(
+    prior_y: float, prior_z: float, alpha_empirical_min: float = 0.1, alpha_empirical_max: float = 10
+) -> tuple[float, float]:
     """
     Caculate the alpha boundary given the marginal distribution P(Y) and P(Z)
 
@@ -162,18 +158,16 @@ def get_alpha_boundary(prior_y: float,
             - alpha_min (float): the lower bound of the alpha value.
             - alpha_max (float): the upper bound of the alpha value.
     """
-    alpha_min = max(alpha_empirical_min,
-                    (prior_y + prior_z - 1) / (prior_z + 1e-8))
+    alpha_min = max(alpha_empirical_min, (prior_y + prior_z - 1) / (prior_z + 1e-8))
     if prior_z >= prior_y:
         alpha_max = alpha_empirical_max  # Boundless
     else:
-        alpha_max = min(alpha_empirical_max,
-                        (1 - prior_z) / (prior_y - prior_z))
+        alpha_max = min(alpha_empirical_max, (1 - prior_z) / (prior_y - prior_z))
 
     return alpha_min, alpha_max
 
 
-def get_alpha(data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
+def get_alpha(data: pd.DataFrame, attribute_col: str, label_col: str) -> list:
     """
     Calculate the alpha matrix for a given dataset based on attribute and label columns.
 
@@ -193,11 +187,9 @@ def get_alpha(data: pd.DataFrame, attribute_col: str, label_col: str) -> List:
     for i in range(n_attribute):
         term = []
         for j in range(n_label):
-            numerator = data[data[attribute_col] == i][label_col].apply(
-                lambda x: 1 if x == j else 0).mean()
-            denominator = data[data[attribute_col] != i][label_col].apply(
-                lambda x: 1 if x == j else 0).mean()
-            term.append(numerator/(denominator + 1e-8))
+            numerator = (data[data[attribute_col] == i][label_col] == j).mean()
+            denominator = (data[data[attribute_col] != i][label_col] == j).mean()
+            term.append(numerator / (denominator + 1e-8))
         alpha_matrix.append(term)
     return alpha_matrix
 
@@ -217,9 +209,7 @@ def get_alpha_binary(data: pd.DataFrame, attribute_col: str, label_col: str) -> 
     return get_alpha(data, attribute_col, label_col)[1][1]
 
 
-def alpha_to_joint_distribution(alpha: float,
-                                prior_y: float,
-                                prior_z: float) -> np.array:
+def alpha_to_joint_distribution(alpha: float, prior_y: float, prior_z: float) -> np.ndarray:
     """
     Convert alpha value to joint distribution matrix.
 
@@ -237,18 +227,19 @@ def alpha_to_joint_distribution(alpha: float,
             and columns represent Y values (0,1)
     """
     if isinstance(alpha, float):
-        p_z0_y1 = prior_y * (1-prior_z) / (1 - (1-alpha)*prior_z)
-        p_z1_y1 = prior_y * prior_z * alpha / (1 - (1-alpha)*prior_z)
+        p_z0_y1 = prior_y * (1 - prior_z) / (1 - (1 - alpha) * prior_z)
+        p_z1_y1 = prior_y * prior_z * alpha / (1 - (1 - alpha) * prior_z)
         p_z1_y0 = prior_z - p_z1_y1
         p_z0_y0 = 1 - p_z0_y1 - p_z1_y1 - p_z1_y0
-        joint_distribution_matrix = np.array(
-            [[p_z0_y0, p_z0_y1], [p_z1_y0, p_z1_y1]])
+        joint_distribution_matrix = np.array([[p_z0_y0, p_z0_y1], [p_z1_y0, p_z1_y1]])
         return joint_distribution_matrix
     else:
-        return NotImplementedError
+        raise NotImplementedError
 
 
-def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prioritize_id: Set = None) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def split(
+    df: pd.DataFrame, p: int | float = 0.8, id_col: str | None = None, prioritize_id: set | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Split a DataFrame into training and testing sets.
 
@@ -259,15 +250,16 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
     Args:
         df (pd.DataFrame): The input DataFrame to split
         p (float or int): Proportion of samples to include in training set.
-                            If p <= 1, it's treated as a proportion. If p > 1, 
+                            If p <= 1, it's treated as a proportion. If p > 1,
                             it's treated as an absolute number of samples.
         id_col (str, optional): Column name to use for grouping samples.
                                     If provided, all rows with the same ID will
                                     be assigned to the same set.
-        prioritize_id (List[int], optional): The list of the prioritized IDs. Samples with IDs in the list are priorized to be returned in train_df.
+        prioritize_id (List[int], optional): The list of the prioritized IDs. Samples with IDs
+            in the list are priorized to be returned in train_df.
 
     Returns:
-        tuple:(train_df, test_df) where: 
+        tuple:(train_df, test_df) where:
             - train_df (pd.Dataframe): Training dataframe
             - test_df (pd.Dataframe): Test dataframe
 
@@ -276,7 +268,8 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
         >>> train_df, test_df = self._train_test_split(df, p=0.8, id_col='patient_id')
 
     Note:
-        If id_col is provided, ID-awared sampling is conducted. Try max_trials times to get a subset with an exact length equals to the sample_size 
+        If id_col is provided, ID-awared sampling is conducted. Try max_trials times to get
+        a subset with an exact length equals to the sample_size
     """
     assert p >= 0
     sample_size = int(p * len(df)) if float(p) <= 1 else int(p)
@@ -287,7 +280,7 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
     else:
         # Group by ID and get sample size per ID
         id_counts = df[id_col].value_counts().reset_index()
-        id_counts.columns = [id_col, 'count']
+        id_counts.columns = [id_col, "count"]
 
         max_trials = 10
         trials = 0
@@ -297,27 +290,23 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
             shuffled_ids = id_counts.sample(frac=1).copy()
 
             if prioritize_id:
-                shuffled_ids = shuffled_ids.sort_values(by=id_col,
-                                                        key=lambda x: x.isin(
-                                                            prioritize_id),
-                                                        ascending=False)
+                shuffled_ids = shuffled_ids.sort_values(by=id_col, key=lambda x: x.isin(prioritize_id), ascending=False)
 
             # Compute cumulative sums
-            shuffled_ids['cum_sum'] = shuffled_ids['count'].cumsum()
-            train_count = shuffled_ids[shuffled_ids['cum_sum'] < sample_size]
+            shuffled_ids["cum_sum"] = shuffled_ids["count"].cumsum()
+            train_count = shuffled_ids[shuffled_ids["cum_sum"] < sample_size]
 
-            cumulative = train_count['cum_sum'].max()
+            cumulative = train_count["cum_sum"].max()
             train_ids = train_count[id_col].to_list()
 
             # Try discarding the least samples
-            remain_ids = shuffled_ids[~shuffled_ids[id_col].isin(
-                train_ids)].copy()
+            remain_ids = shuffled_ids[~shuffled_ids[id_col].isin(train_ids)].copy()
             # Get the difference between id count and sample_size - cumulative
-            remain_ids.loc[:, 'diff_to_the_last'] = remain_ids['count'] - \
-                (sample_size - cumulative)
+            remain_ids.loc[:, "diff_to_the_last"] = remain_ids["count"] - (sample_size - cumulative)
             # Get the one closest to 0
-            remain_ids = remain_ids[remain_ids['diff_to_the_last'] >= 0].sort_values(
-                by='diff_to_the_last', ascending=True)
+            remain_ids = remain_ids[remain_ids["diff_to_the_last"] >= 0].sort_values(
+                by="diff_to_the_last", ascending=True
+            )
 
             if remain_ids.empty:
                 # This means all IDs are already in train_ids
@@ -325,10 +314,8 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
                 trials += 1
                 continue
 
-            last_id = remain_ids.iloc[0,
-                                      remain_ids.columns.get_loc(id_col)]
-            diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc(
-                "diff_to_the_last")]
+            last_id = remain_ids.iloc[0, remain_ids.columns.get_loc(id_col)]
+            diff_to_the_last = remain_ids.iloc[0, remain_ids.columns.get_loc("diff_to_the_last")]
             train_ids.append(last_id)
 
             if diff_to_the_last != 0:
@@ -340,10 +327,9 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
         train_df = df[df[id_col].isin(train_ids)].copy()
         if diff_to_the_last > 0:
             last_id_indices = train_df[train_df[id_col] == last_id].index
-            drop_indices = last_id_indices[:int(diff_to_the_last)]
+            drop_indices = last_id_indices[: int(diff_to_the_last)]
             train_df = train_df.drop(drop_indices)
-            logger.info(
-                f"Discarding {len(drop_indices)} samples from ID {last_id}")
+            logger.info(f"Discarding {len(drop_indices)} samples from ID {last_id}")
         test_df = df[~df[id_col].isin(train_df[id_col])].copy()
         # Sanity Check
         assert not train_df[id_col].isin(test_df[id_col]).any()
@@ -352,14 +338,16 @@ def split(df: pd.DataFrame, p: Union[int, float] = 0.8, id_col: str = None, prio
     return train_df, test_df
 
 
-def sampling(data: pd.DataFrame,
-             n: int,
-             joint_distribution: Union[List[float], np.array],
-             attribute_col: str,
-             label_col: str,
-             id_col: str = None,
-             enable_prioritize_id: bool = False,
-             shuffle: bool = True) -> Tuple[pd.DataFrame, pd.DataFrame]:
+def sampling(
+    data: pd.DataFrame,
+    n: int,
+    joint_distribution: list[float] | np.ndarray,
+    attribute_col: str,
+    label_col: str,
+    id_col: str | None = None,
+    enable_prioritize_id: bool = False,
+    shuffle: bool = True,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
     Sample data according to the joint distribution of attributes and labels.
 
@@ -376,10 +364,12 @@ def sampling(data: pd.DataFrame,
         shuffle (bool, optional): Whether to shuffle the resulting subset. Defaults to True
 
     Returns:
-        Tuple(pd.DataFrame, pd.DataFrame): Subset of the input data following the specified joint distribution and the remain_df containing the disjoint set of the subset
+        Tuple(pd.DataFrame, pd.DataFrame): Subset of the input data following the specified joint
+        distribution and the remain_df containing the disjoint set of the subset
 
     Note:
-        If id_col is provided, ID-awared sampling is conducted and IDs in subset and remain_df are disjoint. Use a priortize_id list to maximize the ID overlap across subsets.
+        If id_col is provided, ID-awared sampling is conducted and IDs in subset and remain_df are disjoint.
+        Use a priortize_id list to maximize the ID overlap across subsets.
     """
     sample_matrix = scale_matrix_to_n(joint_distribution, n)
     prioritize_id = set()
@@ -387,17 +377,19 @@ def sampling(data: pd.DataFrame,
     remain_df = []
     grouped = data.groupby([attribute_col, label_col])
 
-    for (attri, label), group_df in grouped:
+    for key, group_df in grouped:
+        attri, label = cast(tuple[int, int], key)
         sample_size = int(sample_matrix[attri, label])
         # Not enough sample, return all
         if len(group_df) < sample_size:
             d_x_y = group_df
-            logger.info(f"Warning: Not enough samples based on the config. Expected %d but provided with %d" % (
-                sample_size, len(group_df)))
+            logger.warning(
+                "Not enough samples based on the config.",
+                f"Expected {sample_size: .d} but provided with {len(group_df):.d}",
+            )
         else:
             if enable_prioritize_id:
-                d_x_y, remain_d_x_y = split(
-                    group_df, sample_size, id_col, prioritize_id)
+                d_x_y, remain_d_x_y = split(group_df, sample_size, id_col, prioritize_id)
                 prioritize_id.update(d_x_y[id_col])
             else:
                 d_x_y, remain_d_x_y = split(group_df, sample_size, id_col)
@@ -414,20 +406,22 @@ def sampling(data: pd.DataFrame,
     return subset, remain_df
 
 
-def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str, label_col: str) -> Tuple[pd.DataFrame, List]:
+def create_id_grouped_count_matrix(
+    df: pd.DataFrame, id_col: str, attr_col: str, label_col: str
+) -> tuple[pd.DataFrame, list]:
     """
-    Creates a count of (attribute, label) pairs per ID and pivots them 
+    Creates a count of (attribute, label) pairs per ID and pivots them
     into columns based on their permutations.
 
     Args:
         df (pd.DataFrame): The input DataFrame to split
-        n (int): Total number of samples to return
         id_col (str): The name of the column containing id values
-        attribute_col (str): The name of the column containing attribute values
+        attr_col (str): The name of the column containing attribute values
         label_col (str): The name of the column containing label values
 
     Returns:
-        Tuple(pd.Dataframe, List[str]): A pivot dataframe with count of (attribute, label) pairs per ID and the count column names (attribute_label)
+        Tuple(pd.Dataframe, List[str]): A pivot dataframe with count of (attribute, label) pairs per ID
+        and the count column names (attribute_label)
     """
 
     attr_list = df[attr_col].unique()
@@ -435,12 +429,9 @@ def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str,
 
     # Create a grouped count
     # This gives: ID | Attr | Label | Count
-    counts = df.groupby([id_col, attr_col, label_col]
-                        ).size().reset_index(name='count')
+    counts = df.groupby([id_col, attr_col, label_col]).size()
 
-    # Pivot the data
-    pivot_df = counts.pivot(index=id_col, columns=[
-                            attr_col, label_col], values='count')
+    pivot_df = counts.unstack(level=[attr_col, label_col]).fillna(0)
 
     # Flatten the MultiIndex columns (e.g., ('a', 'b') -> 'a_b')
     pivot_df.columns = [f"{attr}_{label}" for attr, label in pivot_df.columns]
@@ -449,7 +440,7 @@ def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str,
     pivot_df = pivot_df.fillna(0).reset_index()
 
     # Reindex to ensure ALL permutations exist, even if count is 0
-    all_perms = [f"{a}_{l}" for a in attr_list for l in label_list]
+    all_perms = [f"{attribute}_{label}" for attribute in attr_list for label in label_list]
     for col in all_perms:
         if col not in pivot_df.columns:
             pivot_df[col] = 0
@@ -457,8 +448,10 @@ def create_id_grouped_count_matrix(df: pd.DataFrame, id_col: str, attr_col: str,
     return pivot_df[[id_col] + all_perms], all_perms
 
 
-def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols: List[str], targets: List[List[int]]) -> bool:
-    '''
+def is_id_split_feasible(
+    ratio: float, df: pd.DataFrame, id_col: str, count_cols: list[str], targets: np.ndarray
+) -> bool:
+    """
     Check whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
 
     Args:
@@ -469,7 +462,7 @@ def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols
         targets (List[List[int]]): Target sizes for subsets (n_subsets, n_attribute * n_labels)
     Returns
         bool: Whether a pd.Dataframe can be split into two ID-independent subsets with a scaled target sample size
-    '''
+    """
 
     assert len(df[id_col].unique()) == len(df)
 
@@ -501,27 +494,23 @@ def is_id_split_feasible(ratio: float, df: pd.DataFrame, id_col: str, count_cols
     return target_reached_mask.any()
 
 
-def find_maximum_shrinkage_ratio(df: pd.DataFrame,
-                                 id_col: str,
-                                 value_cols: List[str],
-                                 targets: List[List[int]],
-                                 precision=0.01,
-                                 upBound=1
-                                 ) -> float:
-    '''
-    Binary search for the maximum ratio at which a dataframe can be split into two subsets that are independent on the ID column, 
-    where each subset meets the specified target sizes. 
+def find_maximum_shrinkage_ratio(
+    df: pd.DataFrame, id_col: str, value_cols: list[str], targets: np.ndarray, precision=0.01, upBound=1
+) -> float:
+    """
+    Binary search for the maximum ratio at which a dataframe can be split into two subsets that are
+    independent on the ID column, where each subset meets the specified target sizes.
     Args:
         ratio (float): the scale ratio of the sample size
         df (pd.DataFrame): A pivot DataFrame with counts
         id_col (str): The name of the column containing id values
         count_cols (str): The name of the column containing count values
-        targets (List[List[int]]): Target sizes for subsets (n_subsets, n_attribute * n_labels)                    
+        targets (List[List[int]]): Target sizes for subsets (n_subsets, n_attribute * n_labels)
         precision (float, optional): The precision threshold for the binary search (default: 0.01)
         upBound (float, optional): The upper bound for the binary search (default: 1)
     Returns:
         float: The maximum feasible shrinkage ratio that allows for a valid ID-independent split
-    '''
+    """
 
     low = 0
     high = upBound
@@ -546,7 +535,8 @@ def load_HateSpeech_dynGen(
     """
     "Dynamically-Generated-Hate-Speech-Dataset/Dynamically Generated Hate Dataset v0.2.3.csv"
 
-    Paper: Vidgen B, Thrush T, Waseem Z, Kiela D. ***Learning from the worst: Dynamically generated datasets to improve online hate detection.*** arXiv preprint arXiv:2012.15761. 2020 Dec 31.
+    Paper: Vidgen B, Thrush T, Waseem Z, Kiela D. Learning from the worst: Dynamically generated
+    datasets to improve online hate detection. arXiv preprint arXiv:2012.15761. 2020 Dec 31.
 
     Source: https://github.com/bvidgen/Dynamically-Generated-Hate-Speech-Dataset
     """
@@ -555,8 +545,7 @@ def load_HateSpeech_dynGen(
         file,
     )
 
-    df_dynGen["annot_label"] = df_dynGen["label"].map(
-        {"hate": "hate", "nothate": "nothate"})
+    df_dynGen["annot_label"] = df_dynGen["label"].map({"hate": "hate", "nothate": "nothate"})
     df_dynGen["source"] = "dynGen"
     df_dynGen["label"] = df_dynGen["label"].map({"hate": 1, "nothate": 0})
 
@@ -573,7 +562,8 @@ def load_HateSpeech_wsf(
     file: "hateSpeech_Bulla2023/hate-speech-dataset/all_files/"
     annotation_file: "hateSpeech_Bulla2023/hate-speech-dataset/annotations_metadata.csv"
 
-    Paper: De Gibert O, Perez N, García-Pablos A, Cuadros M. ***Hate speech dataset from a white supremacy forum.*** arXiv preprint arXiv:1809.04444. 2018 Sep 12.
+    Paper: De Gibert O, Perez N, García-Pablos A, Cuadros M. Hate speech dataset from a white supremacy forum.
+            arXiv preprint arXiv:1809.04444. 2018 Sep 12.
 
     Source: https://github.com/Vicomtech/hate-speech-dataset
     """
@@ -585,7 +575,7 @@ def load_HateSpeech_wsf(
 
     for ifile in ls_allFiles:
         ls_id.append(ifile.name.split(".txt")[0])
-        with open(ifile, "r") as f:
+        with open(ifile) as f:
             ls_text.append(f.read())
 
     df_wsf_raw = pd.DataFrame({"file_id": ls_id, "text": ls_text})
@@ -594,11 +584,10 @@ def load_HateSpeech_wsf(
 
     df_wsf = df_wsf_raw.merge(df_wsf_annotation, on="file_id", how="inner")
 
-    df_wsf = df_wsf[df_wsf["label"].isin(
-        ["hate", "noHate"])].reset_index(drop=True)
+    df_wsf = df_wsf[df_wsf["label"].isin(["hate", "noHate"])].reset_index(drop=True)
 
     df_wsf["source"] = "wsf"
-    df_wsf["label"] = df_wsf["label"].apply(lambda x: 1 if x == 'hate' else 0)
+    df_wsf["label"] = df_wsf["label"].apply(lambda x: 1 if x == "hate" else 0)
 
     df_wsf["ssid"] = ["wsf_" + str(x) for x in np.arange(len(df_wsf))]
 
@@ -656,9 +645,7 @@ def findEventAttribute(annotation_text):
         for _event_line in _E:
             etsc = getEventTriggerStatusCode(event_line=_event_line)
             if etsc["Event"] == e:
-                status = translateStatusCode(
-                    attribute=_A, statusCode=etsc["StatusCode"]
-                )
+                status = translateStatusCode(attribute=_A, statusCode=etsc["StatusCode"])
                 if status != "":
                     ret[e].append(status)
 
@@ -703,12 +690,10 @@ def getBinaryLabel(pt_event_attribute):
 
 def getPatientLabel(base_dir, file_group):
     events = ["Drug", "Alcohol", "Tobacco"]
-    pt_event_attribute = runEventRetriever(
-        base_dir=base_dir, file_group=file_group)
+    pt_event_attribute = runEventRetriever(base_dir=base_dir, file_group=file_group)
     pt_event_BLabel = getBinaryLabel(pt_event_attribute=pt_event_attribute)
 
-    df = pd.DataFrame(pt_event_BLabel).T.reset_index().rename(
-        columns={"index": "id"})
+    df = pd.DataFrame(pt_event_BLabel).T.reset_index().rename(columns={"index": "id"})
 
     df["SubstanceAgg"] = df[events].sum(axis=1).astype(bool)
 
@@ -718,8 +703,8 @@ def getPatientLabel(base_dir, file_group):
 def merge_text(texts, n_previous_context=3):
     ret = []
 
-    for idx, text in enumerate(texts):
-        _texts = texts[: (idx + 1)][(-1 * n_previous_context):].tolist()
+    for idx, _ in enumerate(texts):
+        _texts = texts[: (idx + 1)][(-1 * n_previous_context) :].tolist()
         _text = " ".join(_texts[:-1]) + "<SEP>" + _texts[-1]
 
         ret.append(_text)
@@ -729,13 +714,12 @@ def merge_text(texts, n_previous_context=3):
 def load_SHAC(
     base_dir: str,
 ):
-    '''
+    """
     base_dir: "SocialDeterminants_SHAC_n2c2_2022/n2c2_sdoh_challenge"
-    '''
+    """
     # label reader
     ls_labels = []
 
-    tmp = {}
     for c in itertools.product(["train", "dev", "test"], ["uw", "mimic"]):
         file_group = c[0] + "/" + c[1]
 
@@ -756,10 +740,7 @@ def load_SHAC(
         with open(_file) as f:
             list_txt.append(f.read().replace("\n", " "))
 
-    df_txt = pd.DataFrame(
-        {"id": [os.path.basename(i).split(".")[0]
-                for i in txt_files], "text": list_txt}
-    )
+    df_txt = pd.DataFrame({"id": [os.path.basename(i).split(".")[0] for i in txt_files], "text": list_txt})
 
     # merge annotation and text
     df_all = df_labels.merge(df_txt, on="id", how="inner")
@@ -780,12 +761,12 @@ def preprocess_subpopbench_mimic_note(root):
 
         for c, i in enumerate(bins):
             if (i[0] <= age < i[1]) or (c == len(bins) - 1 and age == i[1]):
-                return f'{i[0]}-{i[1]}'
+                return f"{i[0]}-{i[1]}"
 
-    adm = pd.read_csv(os.path.join(root, 'ADMISSIONS.csv'))
-    pat = pd.read_csv(os.path.join(root, 'PATIENTS.csv'))
-    ie = pd.read_csv(os.path.join(root, 'ICUSTAYS.csv'))
-    ne = pd.read_csv(os.path.join(root, 'NOTEEVENTS.csv'))
+    adm = pd.read_csv(os.path.join(root, "ADMISSIONS.csv"))
+    pat = pd.read_csv(os.path.join(root, "PATIENTS.csv"))
+    ie = pd.read_csv(os.path.join(root, "ICUSTAYS.csv"))
+    ne = pd.read_csv(os.path.join(root, "NOTEEVENTS.csv"))
 
     adm.columns = [c.lower() for c in adm.columns]
     pat.columns = [c.lower() for c in pat.columns]
@@ -795,56 +776,68 @@ def preprocess_subpopbench_mimic_note(root):
     # Demographics
     # 1. Joins (Inner Joins)
     # Joining icustays (ie), admissions (adm), and patients (pat)
-    df = ie.merge(adm, on='hadm_id', suffixes=('', '_adm')) \
-        .merge(pat, on='subject_id', suffixes=('', '_pat'))
+    df = ie.merge(adm, on="hadm_id", suffixes=("", "_adm")).merge(pat, on="subject_id", suffixes=("", "_pat"))
     df.columns = [c.lower() for c in df.columns]
     # 2. Filtering
     # WHERE adm.has_chartevents_data = 1
-    df = df[df['has_chartevents_data'] == 1].copy()
+    df = df[df["has_chartevents_data"] == 1].copy()
     # 3. Ensure datetime types for calculations
-    date_cols = ['admittime', 'dischtime',
-                 'dob', 'intime', 'outtime', 'deathtime']
+    date_cols = ["admittime", "dischtime", "dob", "intime", "outtime", "deathtime"]
     for col in date_cols:
         df[col] = pd.to_datetime(df[col])
     # 4. Length of Stay and Age Calculations
     # (Rounding to 4 decimal places as per SQL)
-    df['los_hospital'] = (df['dischtime'].dt.date -
-                          df['admittime'].dt.date).apply(lambda x: x.days).astype(float)
-    df['age'] = ((df['admittime'].dt.date -
-                 df['dob'].dt.date).apply(lambda x: x.days) / 365.0).round(4)
-    df['los_icu'] = (df['outtime'] - df['intime']).dt.total_seconds() / 86400
+    df["los_hospital"] = (df["dischtime"].dt.date - df["admittime"].dt.date).apply(lambda x: x.days).astype(float)
+    df["age"] = ((df["admittime"].dt.date - df["dob"].dt.date).apply(lambda x: x.days) / 365.0).round(4)
+    df["los_icu"] = (df["outtime"] - df["intime"]).dt.total_seconds() / 86400
     # 5. Mortality Flags (CASE WHEN statements)
-    df['mort_hosp'] = ((df['deathtime'] >= df['admittime']) & (
-        df['deathtime'] <= df['dischtime'])).astype(int)
-    df['mort_icu'] = ((df['deathtime'] >= df['intime']) & (
-        df['deathtime'] <= df['outtime'])).astype(int)
-    df['mort_oneyr'] = ((df['deathtime'] >= df['admittime']) &
-                        (df['deathtime'] <= df['admittime'] + pd.Timedelta(days=365))).astype(int)
+    df["mort_hosp"] = ((df["deathtime"] >= df["admittime"]) & (df["deathtime"] <= df["dischtime"])).astype(int)
+    df["mort_icu"] = ((df["deathtime"] >= df["intime"]) & (df["deathtime"] <= df["outtime"])).astype(int)
+    df["mort_oneyr"] = (
+        (df["deathtime"] >= df["admittime"]) & (df["deathtime"] <= df["admittime"] + pd.Timedelta(days=365))
+    ).astype(int)
     # 6. Window Functions (DENSE_RANK)
     # hospstay_seq: Rank admissions per subject by admittime
-    df['hospstay_seq'] = df.groupby(
-        'subject_id')['admittime'].rank(method='dense').astype(int)
-    df['first_hosp_stay'] = (df['hospstay_seq'] == 1).astype(int)
+    df["hospstay_seq"] = df.groupby("subject_id")["admittime"].rank(method="dense").astype(int)
+    df["first_hosp_stay"] = (df["hospstay_seq"] == 1).astype(int)
 
     # icustay_seq: Rank ICU stays per admission by intime
-    df['icustay_seq'] = df.groupby(
-        'hadm_id')['intime'].rank(method='dense').astype(int)
-    df['first_icu_stay'] = (df['icustay_seq'] == 1).astype(int)
+    df["icustay_seq"] = df.groupby("hadm_id")["intime"].rank(method="dense").astype(int)
+    df["first_icu_stay"] = (df["icustay_seq"] == 1).astype(int)
     # 7. Final Selection and Ordering
     cols_to_keep = [
-        'subject_id', 'hadm_id', 'icustay_id', 'gender', 'admittime', 'dischtime',
-        'diagnosis', 'los_hospital', 'age', 'ethnicity', 'admission_type', 'admission_location',
-        'insurance', 'mort_hosp', 'mort_icu', 'mort_oneyr', 'hospstay_seq',
-        'first_hosp_stay', 'intime', 'outtime', 'first_careunit', 'los_icu',
-        'icustay_seq', 'first_icu_stay'
+        "subject_id",
+        "hadm_id",
+        "icustay_id",
+        "gender",
+        "admittime",
+        "dischtime",
+        "diagnosis",
+        "los_hospital",
+        "age",
+        "ethnicity",
+        "admission_type",
+        "admission_location",
+        "insurance",
+        "mort_hosp",
+        "mort_icu",
+        "mort_oneyr",
+        "hospstay_seq",
+        "first_hosp_stay",
+        "intime",
+        "outtime",
+        "first_careunit",
+        "los_icu",
+        "icustay_seq",
+        "first_icu_stay",
     ]
 
-    den = df[cols_to_keep].sort_values(['subject_id', 'admittime', 'intime'])
+    den = df[cols_to_keep].sort_values(["subject_id", "admittime", "intime"])
     # ---- drop patients with less than 48 hour
-    den['los_icu_hr'] = (den.outtime - den.intime).dt.total_seconds() / 3600.0
+    den["los_icu_hr"] = (den.outtime - den.intime).dt.total_seconds() / 3600.0
     den = den[(den.los_icu_hr >= 48)]
     den = den[(den.age < 300)]
-    den.drop('los_icu_hr', axis=1, inplace=True)
+    den.drop("los_icu_hr", axis=1, inplace=True)
 
     # ---- clean up
 
@@ -854,49 +847,61 @@ def preprocess_subpopbench_mimic_note(root):
     # tsicu --> Trauma Surgical Intensive Care Unit
     # NICU --> Neonatal
 
-    den['adult_icu'] = np.where(
-        den['first_careunit'].isin(['PICU', 'NICU']), 0, 1)
+    den["adult_icu"] = np.where(den["first_careunit"].isin(["PICU", "NICU"]), 0, 1)
 
     # no need to yell
     den.ethnicity = den.ethnicity.str.lower()
-    den.ethnicity.loc[(den.ethnicity.str.contains('^white'))] = 'white'
-    den.ethnicity.loc[(den.ethnicity.str.contains('^black'))] = 'black'
-    den.ethnicity.loc[~(den.ethnicity.str.contains(
-        '|'.join(['white', 'black'])))] = 'other'
+    den.ethnicity.loc[(den.ethnicity.str.contains("^white"))] = "white"
+    den.ethnicity.loc[(den.ethnicity.str.contains("^black"))] = "black"
+    den.ethnicity.loc[~(den.ethnicity.str.contains("|".join(["white", "black"])))] = "other"
 
-    den.drop(['diagnosis', 'hospstay_seq', 'los_icu', 'icustay_seq', 'admittime', 'dischtime', 'los_hospital', 'intime',
-              'outtime', 'first_careunit'], axis=1, inplace=True)
+    den.drop(
+        [
+            "diagnosis",
+            "hospstay_seq",
+            "los_icu",
+            "icustay_seq",
+            "admittime",
+            "dischtime",
+            "los_hospital",
+            "intime",
+            "outtime",
+            "first_careunit",
+        ],
+        axis=1,
+        inplace=True,
+    )
 
-    den = den[(den['adult_icu'] == 1)].dropna()
+    den = den[(den["adult_icu"] == 1)].dropna()
 
     # Note
     # 1. Merge the two DataFrames (Left Join)
-    df = pd.merge(ie, ne, on=['subject_id', 'hadm_id'], how='left')
+    df = pd.merge(ie, ne, on=["subject_id", "hadm_id"], how="left")
 
     # 2. Apply the filtering conditions
     # Filter 1: Category is not 'Discharge summary'
-    df = df[df['category'] != 'Discharge summary']
+    df = df[df["category"] != "Discharge summary"]
 
     # Filter 2: charttime is between intime and (intime + 48 hours)
     # Ensure columns are in datetime format first
-    df['intime'] = pd.to_datetime(df['intime'])
-    df['charttime'] = pd.to_datetime(df['charttime'])
+    df["intime"] = pd.to_datetime(df["intime"])
+    df["charttime"] = pd.to_datetime(df["charttime"])
 
-    mask = (df['charttime'] >= df['intime']) & \
-        (df['charttime'] <= df['intime'] + pd.Timedelta(hours=48))
+    mask = (df["charttime"] >= df["intime"]) & (df["charttime"] <= df["intime"] + pd.Timedelta(hours=48))
     df = df[mask]
 
     # 3. Group by IDs and aggregate the text (string_agg)
     # We join the text snippets with a space
-    df = df.groupby(['subject_id', 'hadm_id', 'icustay_id'])['text'] \
-        .apply(lambda x: ' '.join(x.astype(str))) \
-        .reset_index(name='chartext')
+    df = (
+        df.groupby(["subject_id", "hadm_id", "icustay_id"])["text"]
+        .apply(lambda x: " ".join(x.astype(str)))
+        .reset_index(name="chartext")
+    )
 
     # 4. Sort the final results
-    notes48 = df.sort_values(['subject_id', 'hadm_id', 'icustay_id'])
-    output_df = notes48.merge(
-        den, on=['subject_id', 'hadm_id', 'icustay_id'], how='inner')
-    output_df['age_group'] = output_df.age.apply(bin_age)
+    notes48 = df.sort_values(["subject_id", "hadm_id", "icustay_id"])
+    output_df = notes48.merge(den, on=["subject_id", "hadm_id", "icustay_id"], how="inner")
+    output_df["age_group"] = output_df.age.apply(bin_age)
     return output_df
 
 
@@ -904,8 +909,8 @@ def load_civilcomments(root):
     """
     Loads the data and removes all examples where we don't have identity annotations.
     """
-    df = pd.read_csv(os.path.join(root, 'all_data.csv'))
-    df = df.loc[(df['identity_annotator_count'] > 0), :]
+    df = pd.read_csv(os.path.join(root, "all_data.csv"))
+    df = df.loc[(df["identity_annotator_count"] > 0), :]
     df = df.reset_index(drop=True)
     return df
 
@@ -924,128 +929,99 @@ def augment_civilcomments(df):
     substantial overlap: for example, 4.6% of comments mention both male and female identities.
     """
     ORIG_ATTRS = [
-        'male',
-        'female',
-        'transgender',
-        'other_gender',
-        'heterosexual',
-        'homosexual_gay_or_lesbian',
-        'bisexual',
-        'other_sexual_orientation',
-        'christian',
-        'jewish',
-        'muslim',
-        'hindu',
-        'buddhist',
-        'atheist',
-        'other_religion',
-        'black',
-        'white',
-        'asian',
-        'latino',
-        'other_race_or_ethnicity',
-        'physical_disability',
-        'intellectual_or_learning_disability',
-        'psychiatric_or_mental_illness',
-        'other_disability',
+        "male",
+        "female",
+        "transgender",
+        "other_gender",
+        "heterosexual",
+        "homosexual_gay_or_lesbian",
+        "bisexual",
+        "other_sexual_orientation",
+        "christian",
+        "jewish",
+        "muslim",
+        "hindu",
+        "buddhist",
+        "atheist",
+        "other_religion",
+        "black",
+        "white",
+        "asian",
+        "latino",
+        "other_race_or_ethnicity",
+        "physical_disability",
+        "intellectual_or_learning_disability",
+        "psychiatric_or_mental_illness",
+        "other_disability",
     ]
 
     AGGREGATE_ATTRS = {
-        'LGBTQ': [
-            'homosexual_gay_or_lesbian',
-            'bisexual',
-            'other_sexual_orientation',
-            'transgender',
-            'other_gender'],
-        'other_religions': [
-            'jewish',
-            'hindu',
-            'buddhist',
-            'atheist',
-            'other_religion'
+        "LGBTQ": ["homosexual_gay_or_lesbian", "bisexual", "other_sexual_orientation", "transgender", "other_gender"],
+        "other_religions": ["jewish", "hindu", "buddhist", "atheist", "other_religion"],
+        "asian_latino_etc": ["asian", "latino", "other_race_or_ethnicity"],
+        "disability_any": [
+            "physical_disability",
+            "intellectual_or_learning_disability",
+            "psychiatric_or_mental_illness",
+            "other_disability",
         ],
-        'asian_latino_etc': [
-            'asian',
-            'latino',
-            'other_race_or_ethnicity'
-        ],
-        'disability_any': [
-            'physical_disability',
-            'intellectual_or_learning_disability',
-            'psychiatric_or_mental_illness',
-            'other_disability',
-        ],
-        'identity_any': ORIG_ATTRS,
+        "identity_any": ORIG_ATTRS,
     }
 
     GROUP_ATTRS = {
-        'gender': [
-            'male',
-            'female',
-            'transgender',
-            'other_gender',
+        "gender": [
+            "male",
+            "female",
+            "transgender",
+            "other_gender",
         ],
-        'orientation': [
-            'heterosexual',
-            'homosexual_gay_or_lesbian',
-            'bisexual',
-            'other_sexual_orientation',
+        "orientation": [
+            "heterosexual",
+            "homosexual_gay_or_lesbian",
+            "bisexual",
+            "other_sexual_orientation",
         ],
-        'religion': [
-            'christian',
-            'jewish',
-            'muslim',
-            'hindu',
-            'buddhist',
-            'atheist',
-            'other_religion'
+        "religion": ["christian", "jewish", "muslim", "hindu", "buddhist", "atheist", "other_religion"],
+        "race": ["black", "white", "asian", "latino", "other_race_or_ethnicity"],
+        "disability": [
+            "physical_disability",
+            "intellectual_or_learning_disability",
+            "psychiatric_or_mental_illness",
+            "other_disability",
         ],
-        'race': [
-            'black',
-            'white',
-            'asian',
-            'latino',
-            'other_race_or_ethnicity'
-        ],
-        'disability': [
-            'physical_disability',
-            'intellectual_or_learning_disability',
-            'psychiatric_or_mental_illness',
-            'other_disability',
-        ]
     }
     df = df.copy()
     for aggregate_attr in AGGREGATE_ATTRS:
         aggregate_mask = pd.Series([False] * len(df))
         for attr in AGGREGATE_ATTRS[aggregate_attr]:
-            attr_mask = (df[attr] >= 0.5)
+            attr_mask = df[attr] >= 0.5
             aggregate_mask = aggregate_mask | attr_mask
         df[aggregate_attr] = 0
         df.loc[aggregate_mask, aggregate_attr] = 1
 
     attr_count = np.zeros(len(df))
     for attr in ORIG_ATTRS:
-        attr_mask = (df[attr] >= 0.5)
+        attr_mask = df[attr] >= 0.5
         attr_count += attr_mask
-    df['num_identities'] = attr_count
-    df['more_than_one_identity'] = (attr_count > 1)
+    df["num_identities"] = attr_count
+    df["more_than_one_identity"] = attr_count > 1
 
     for group in GROUP_ATTRS:
-        print(f'## {group}')
+        print(f"## {group}")
         counts = {}
         na_mask = np.ones(len(df))
         for attr in GROUP_ATTRS[group]:
-            attr_mask = (df[attr] >= 0.5)
+            attr_mask = df[attr] >= 0.5
             na_mask = na_mask & ~attr_mask
             counts[attr] = np.mean(attr_mask)
-        counts['n/a'] = np.mean(na_mask)
+        counts["n/a"] = np.mean(na_mask)
 
-        col_name = f'na_{group}'
+        col_name = f"na_{group}"
         df[col_name] = 0
         df.loc[na_mask, col_name] = 1
 
         for k, v in counts.items():
-            print(f'{k:40s}: {v:.4f}')
+            print(f"{k:40s}: {v:.4f}")
         print()
     return df
 
@@ -1053,5 +1029,5 @@ def augment_civilcomments(df):
 def load_augment_civilcomments(root):
     df = load_civilcomments(root)
     df = augment_civilcomments(df)
-    df.to_csv(os.path.join(root, f'all_data_with_identities_wilds.csv'))
+    df.to_csv(os.path.join(root, "all_data_with_identities_wilds.csv"))
     return df

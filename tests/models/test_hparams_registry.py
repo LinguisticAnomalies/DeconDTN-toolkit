@@ -1,16 +1,14 @@
 # Copyright (c) Facebook, Inc. and its affiliates. All Rights Reserved
 
-import unittest
 import itertools
-
-from decon_dtn_toolkit import hparams_registry
-from decon_dtn_toolkit import datasets
-from decon_dtn_toolkit import algorithms
+import unittest
 
 from parameterized import parameterized
 
-class TestHparamsRegistry(unittest.TestCase):
+from decon_dtn_toolkit import algorithms, datasets, hparams_registry
 
+
+class TestHparamsRegistry(unittest.TestCase):
     @parameterized.expand(itertools.product(algorithms.ALGORITHMS, datasets.DATASETS))
     def test_random_hparams_deterministic(self, algorithm_name, dataset_name):
         """Test that hparams_registry.random_hparams is deterministic"""

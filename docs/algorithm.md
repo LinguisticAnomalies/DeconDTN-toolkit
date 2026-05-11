@@ -1,4 +1,4 @@
-## Using Algorithms in This Toolkit
+## Quick Start
 All algorithms are subclasses of `Algorithm`.
 
 - `input_shape`: number of input texts per sample. For example, the NLI task has an `input_shape` of 2 (a premise and a hypothesis), while sentiment classification has an `input_shape` of 1 (one review only).
@@ -18,7 +18,7 @@ class Algorithm(torch.nn.Module):
         super(Algorithm, self).__init__()
         self.hparams = hparams
 
-    def update(self, minibatches, unlabeled=None):
+    def update(self, minibatches):
         """
  Perform one update step, given a list of (x, y) tuples for all
  provenances.
@@ -48,7 +48,7 @@ algorithm.load_state_dict(torch.load("path/to/alg"))
 ## Extending Algorithms in This Toolkit
 Subclasses should implement `update()` and `predict()`. The `update()` method should update the algorithm given a minibatch and return a dictionary for logging. Example `update()` in `ERM`:
 ```python
-def update(self, minibatches, unlabeled=None):
+def update(self, minibatches):
  all_x = torch.cat([x for x, y in minibatches])
  all_y = torch.cat([y for x, y in minibatches])
  loss = F.cross_entropy(self.predict(all_x), all_y)
@@ -79,3 +79,8 @@ all_z = torch.cat([
             for i, (x, y) in enumerate(minibatches)
  ])
 ```
+
+::: decon_dtn_toolkit.algorithms
+    options:
+      show_source: true
+      heading-level: 4
