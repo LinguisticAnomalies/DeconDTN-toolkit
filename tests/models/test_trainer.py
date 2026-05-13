@@ -13,7 +13,7 @@ from decon_dtn_toolkit.trainer import TrainConfig, Trainer
 
 class TestTrain(unittest.TestCase):
     @parameterized.expand(utils.DEBUG_DATASETS)
-    @unittest.skipIf(not os.environ.get("SKIP_TRAIN", True), "Skipping Trainer Test")
+    @unittest.skipIf(not os.environ.get("SKIP_TRAIN", False), "Skipping Trainer Test")
     def test_end_to_end(self, dataset_name):
         """Test that trainer successfully completes"""
         output_dir = os.path.join("/tmp", str(uuid.uuid4()))

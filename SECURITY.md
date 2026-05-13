@@ -2,7 +2,7 @@
 
 ## Reporting a Vulnerability
 
-If you find a security vulnerability in DeconDTN-toolkit, please report it through [GitHub's private vulnerability reporting](https://github.com/YongsenTan/decon_dtn_toolkit/security/advisories/new). This keeps the details private while we work on a fix.
+If you find a security vulnerability in DeconDTN-toolkit, please report it through [GitHub's private vulnerability reporting](https://github.com/LinguisticAnomalies/decon_dtn_toolkit/security/advisories/new). This keeps the details private while we work on a fix.
 
 Please include:
 
