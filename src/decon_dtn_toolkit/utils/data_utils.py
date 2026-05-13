@@ -263,7 +263,7 @@ def split(
             - train_df (pd.Dataframe): Training dataframe
             - test_df (pd.Dataframe): Test dataframe
 
-    Example:
+    Examples:
         >>> train_df, test_df = self._train_test_split(df, p=0.8)
         >>> train_df, test_df = self._train_test_split(df, p=0.8, id_col='patient_id')
 
@@ -500,6 +500,7 @@ def find_maximum_shrinkage_ratio(
     """
     Binary search for the maximum ratio at which a dataframe can be split into two subsets that are
     independent on the ID column, where each subset meets the specified target sizes.
+    
     Args:
         ratio (float): the scale ratio of the sample size
         df (pd.DataFrame): A pivot DataFrame with counts
@@ -508,6 +509,7 @@ def find_maximum_shrinkage_ratio(
         targets (List[List[int]]): Target sizes for subsets (n_subsets, n_attribute * n_labels)
         precision (float, optional): The precision threshold for the binary search (default: 0.01)
         upBound (float, optional): The upper bound for the binary search (default: 1)
+    
     Returns:
         float: The maximum feasible shrinkage ratio that allows for a valid ID-independent split
     """

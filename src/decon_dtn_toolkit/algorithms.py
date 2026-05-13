@@ -102,7 +102,7 @@ class ERM(Algorithm):
 
 
 class ERM_Single_Batch(ERM):
-    """Up Sampling"""
+    """Ablation Class of ERM without provenance-balanced minibatches"""
 
     def __init__(self, input_shape, num_classes, num_domains, hparams):
         super().__init__(input_shape, num_classes, num_domains, hparams)

@@ -6,11 +6,13 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 ![PyPI - Python Version](https://img.shields.io/pypi/pyversions/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Fpypi.org)
 ![PyPI - Version](https://img.shields.io/pypi/v/decon-dtn-toolkit?pypiBaseUrl=https%3A%2F%2Fpypi.org)
+![CI](https://img.shields.io/github/actions/workflow/status/LinguisticAnomalies/DeconDTN-toolkit/ci.yml?logo=github&label=CI)
+![Docs](https://img.shields.io/github/actions/workflow/status/LinguisticAnomalies/DeconDTN-toolkit/docs.yml?logo=github&label=Docs)
 
 
 DeconDTN Toolkit is a PyTorch suite containing benchmark datasets and algorithms for confounding effects in text classification.
 
-[**[Docs]**](https://LinguisticAnomalies.github.io/decon_dtn_toolkit)
+[**[Docs]**](https://LinguisticAnomalies.github.io/DeconDTN-toolkit)
 
 ### Features
 If a dataset is drawn from two different sources, one may be enriched for the outcome of interest (i.e. 
@@ -70,56 +72,36 @@ The [**currently available datasets**](src/decon_dtn_toolkit/datasets.py) are:
 ```bash
 pip install decon-dtn-toolkit
 ```
+#### uv
+```bash
+# cd ./YOUR_PROJECT_DIR
+uv init
+uv add decon-dtn-toolkit
+```
 
 ### From source
 
-#### Option 1: uv (**Recommended**)
+#### uv
 ```bash
-# Create virtual environment
-uv venv dedtn-env
-source dedtn-env/bin/activate  # On Linux/Mac
-# dedtn-env\Scripts\activate  # On Windows
-
-# Install the package in editable mode (for development)
-uv pip install -e .
+git clone https://github.com/LinguisticAnomalies/DeconDTN-toolkit && cd ./DeconDTN-toolkit
+uv sync
 ```
 
-<details>
-<summary style="display: list-item; font-size: 1em; font-weight: bold; cursor: pointer; outline: none;">
-    Option 2: conda
-</summary>
-Conda is ideal for managing complex dependencies, especially with CUDA/PyTorch installations. It provides both package and environment management.
-
+#### conda
 ```bash
-# Create environment with Python 3.12
-conda create -n dedtn-tool python=3.12
+git clone https://github.com/LinguisticAnomalies/DeconDTN-toolkit && cd ./DeconDTN-toolkit
+conda create -n dedtn-tool python=3.11
 conda activate dedtn-tool
-
-# Install the package in editable mode
-pip install -e .
+pip install -e . # Install the package in editable mode
 ```
-</details>
 
-<details>
-<summary style="display: list-item; font-size: 1em; font-weight: bold; cursor: pointer; outline: none;">
-    Option 3: venv (Python Built-in)
-</summary>
-venv is Python's built-in virtual environment tool - lightweight and requires no additional installation. Good for standard Python projects.
-
+#### venv (Python Built-in)
 ```bash
-# Create virtual environment
+git clone https://github.com/LinguisticAnomalies/DeconDTN-toolkit && cd ./DeconDTN-toolkit
 python -m venv dedtn-env
-
-# Activate environment
-# On Linux/Mac:
 source dedtn-env/bin/activate
-# On Windows:
-# dedtn-env\Scripts\activate
-
-# Install the package
 pip install -e .
 ```
-</details>
 
 ### Verify Installation
 After activating your chosen environment, you can verify the installation with:
@@ -140,10 +122,58 @@ model = Trainer(dataset=dataset, config=config)
 model.train()
 ```
 
+## For Developer
+
+```bash
+# Install in editable mode (recommended for development)
+uv pip install -e .
+
+# Run all tests
+just test
+
+# Run a specific test file
+just test tests/models/test_algorithms.py
+
+# Run linting with ruff
+uv run ruff check . --fix
+
+# Format code
+uv run ruff format .
+
+# Type checking with ty
+just type-check
+
+# Run QA (format + lint + type check + test)
+just qa
+
+# Build package
+just build
+
+# Run tests with coverage
+just coverage
+```
+
+Currently the project is built upon cu118. To upgrade the torch cuda version, follow the [instruction](https://docs.astral.sh/uv/guides/integration/pytorch/#installing-pytorch)
+```bash
+# pyproject.toml
+[[tool.uv.index]]
+name = "pytorch-cu118"
+url = "https://download.pytorch.org/whl/cu118"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cu118", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+torchvision = [
+  { index = "pytorch-cu118", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+```
+
 ## Acknowledgement
 This project is built upon
 
-- [cookiecutter-pypackage](https://github.com/audreyfeldroy/cookiecutter-pypackage) - Cookiecutter template for a Python package with production-ready CI and automated PyPI publishing.
+- [cookiecutter-pypackage](https://github.com/audreyfeldroy/cookiecutter-pypackage) - Cookiecutter template for a Python package with production-ready CI and automated PyPI publishing - MIT license
 - [DomainBed](https://github.com/facebookresearch/DomainBed) - A PyTorch suite containing benchmark datasets and algorithms for domain generalization in computer vision - MIT license
 - [WILDS](https://github.com/p-lambda/wilds) - A benchmark of in-the-wild distribution shifts spanning diverse data modalities and applications - MIT license
 - [SubpopBench](https://github.com/YyzHarry/SubpopBench) - A benchmark of subpopulation shift - MIT license
@@ -174,6 +204,24 @@ Below are citations of the DeconDTN line of work.
   booktitle={Proceedings of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers)},
   pages={10419--10434},
   year={2025}
+}
+@misc{sheng2026promptsinteractassessingprompt,
+      title={When Prompts Interact: Assessing Prompt Arithmetic for Deconfounding under Distribution Shift}, 
+      author={Zhecheng Sheng and Yongsen Tan and Xiruo Ding and Trevor Cohen and Serguei Pakhomov},
+      year={2026},
+      eprint={2605.03096},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2605.03096}, 
+}
+@misc{tan2026decondtntoolkitlibraryevaluationenhancement,
+      title={DeconDTN-Toolkit: A Library for Evaluation and Enhancement of Robustness to Provenance Shift}, 
+      author={Yongsen Tan and Zhecheng Sheng and Xiruo Ding and Serguei V. S. Pakhomov and Trevor Cohen},
+      year={2026},
+      eprint={2605.11237},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2605.11237}, 
 }
 ```
 

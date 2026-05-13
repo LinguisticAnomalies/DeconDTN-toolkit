@@ -80,6 +80,7 @@ def sort_key(x):
     """Sort key for result table display.
 
     Keys are ordered by (priority, string):
+
     - priority 0: train/val keys without "_b" (native train/val metrics)
     - priority 1: train/val keys with "_b" (balanced subset metrics)
     - priority 2: other keys without "_b"
@@ -166,9 +167,11 @@ def get_metrics(
         loader_names (List[str]): Key prefix of attribute specific metrics. Example: loader_names[i] + '_acc'
         device (str): CUDA device.
         ids (List[int], optional): The index of included samples
+    
     Returns:
         Dict: a dictionary containing micro-averged, macro-averaged, attribute specific,
         worst-group metrics across attributes
+    
     Note:
         If ids is provided, only indexed samples are included in metrics caculation
     """
@@ -290,6 +293,7 @@ def evaluate(
     This function handles both single and multiple data loaders, computing predictions
     and metrics for each. It supports attribute prediction mode where labels and
     attributes are swapped, and can compute metrics for specific sample IDs.
+
     Args:
         algorithm: The algorithm/model to evaluate
         loaders: Either a single data loader or a list of data loaders
@@ -300,8 +304,10 @@ def evaluate(
         attribute_prediction: If True, swaps labels and attributes for evaluation
         attributes: List of attributes corresponding to the single loader case
         sample_ids: List of sample IDs to compute metrics for (optional)
+    
     Returns:
         Dict: Dictionary containing evaluation metrics
+    
     Note:
         When loaders is a list, each loader's predictions are concatenated and
         attributes are assigned based on loader index. When loaders is a single

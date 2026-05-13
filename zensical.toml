@@ -1,14 +1,15 @@
 [project]
 site_name = "DeconDTN-toolkit"
-site_url = "https://LinguisticAnomalies.github.io/decon_dtn_toolkit/"
-repo_url = "https://github.com/LinguisticAnomalies/decon_dtn_toolkit"
-repo_name = "LinguisticAnomalies/decon_dtn_toolkit"
+site_url = "https://LinguisticAnomalies.github.io/DeconDTN-toolkit"
+repo_url = "https://github.com/LinguisticAnomalies/DeconDTN-toolkit"
+repo_name = "LinguisticAnomalies/DeconDTN-toolkit"
 
 nav = [
   { "Home" = "index.md" },
   { "Algorithm" = "algorithm.md" },
   { "Dataset" = "dataset.md" },
   { "Trainer" = "trainer.md" },
+  { "Scripts" = "scripts.md"},
   { "Reference" = "reference.md"}
 ]
 

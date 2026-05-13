@@ -1,3 +1,6 @@
 __pycache__/
-DeconDTNToolkit.egg-info/
+train_output
+datasets
+site
+.coverage*
 test/

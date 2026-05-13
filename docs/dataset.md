@@ -125,6 +125,7 @@ train_df, val_df, test_df, test_ids = dataset.alpha_split(
     random_state=2025,
     verbose=True)
 ```
+
 * `py: float` controls the marginal distribution of $P_{\sim D}(Y)$. Defaults to $P_{\sim D}(Y)$. 
 * `pz: float` controls the marginal distribution of $P_{\sim D}(Z)$. Defaults to $P_{\sim D}(Z)$.
 * `alpha_train: float` controls the strength of the spurious correlation in the training set. Defaults to $\alpha_{\sim D}$.

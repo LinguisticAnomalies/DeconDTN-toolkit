@@ -1,6 +1,5 @@
-## Scripts
 ### train.py
-Args in `train.py` are aligned with `Train_Config` ([[docs]](../docs/trainer)). For example, to train an ERM model on the MultiNLI dataset
+Args in `train.py` are aligned with `Train_Config`. For example, to train an ERM model on the MultiNLI dataset
 ```bash
 .venv/bin/python3 scripts/train.py --algorithm ERM --dataset MultiNLI --root ''
 ```
