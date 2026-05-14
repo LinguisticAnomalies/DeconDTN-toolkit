@@ -1,6 +1,7 @@
 import itertools
 import unittest
 
+import torch
 from parameterized import parameterized
 
 from decon_dtn_toolkit import algorithms, datasets, hparams_registry
@@ -12,6 +13,7 @@ class TestAlgorithms(unittest.TestCase):
     def test_init_update_predict(self, dataset_name, algorithm_name):
         """Test that a given algorithm inits, updates and predicts without raising
         errors."""
+        device = "cuda" if torch.cuda.is_available() else "cpu"
         batch_size = 8
         hparams = hparams_registry.default_hparams(algorithm_name, dataset_name)
         # Encoder param
@@ -22,7 +24,7 @@ class TestAlgorithms(unittest.TestCase):
         minibatches = utils.make_minibatches(dataset, batch_size)
         algorithm_class = algorithms.get_algorithm_class(algorithm_name)
         input_shape, num_classes, num_domains = len(dataset.text_col), dataset.n_label, dataset.n_attribute
-        algorithm = algorithm_class(input_shape, num_classes, num_domains, hparams).cuda()
+        algorithm = algorithm_class(input_shape, num_classes, num_domains, hparams).to(device)
         for _ in range(5):
             self.assertIsNotNone(algorithm.update(minibatches))
         algorithm.eval()
