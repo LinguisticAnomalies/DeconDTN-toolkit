@@ -121,7 +121,9 @@ def _hparams(algorithm, dataset, random_seed):
     elif algorithm == "DualFilter":
         _hparam("mask_threshold", 0.5, lambda r: r.uniform(0.5, 0.9))
         _hparam("mask_type", "A", lambda r: r.choice(["D", "I", "A"]).item())
-        _hparam("ablat_rate", 0.5, lambda r: r.uniform(0.5, 0.9))
+        _hparam("ablat_rate", 0.0, lambda r: r.uniform(0.0, 0.9))
+        # task label to restrict the confounder phase to; None uses all samples
+        _hparam("confounder_label", None, lambda r: None)
         _hparam("steps_warm_up", 50, lambda r: int(r.choice([10, 25, 50])))
         _hparam("first_stage_step_frac", 0.5, lambda r: 0.5)
         _hparam("mask_emb", True, lambda r: r.choice(bool([True, False])))

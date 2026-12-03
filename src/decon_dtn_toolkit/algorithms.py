@@ -1183,19 +1183,28 @@ class DualFilter(Algorithm):
 
         return {k: (v > threshold).to(v.dtype) for k, v in cum_delta.items()}
 
-    def update(self, minibatches):
-        all_x = torch.cat([x for x, y in minibatches])
+    def _confounder_batch(self, minibatches):
+        """Inputs and domain targets for the confounder phase. If the `confounder_label`
+        hparam is set, only samples with that task label are used (e.g. 0 for controls only)."""
+        label = self.hparams.get("confounder_label")
+        xs, ds = [], []
+        for i, (x, y) in enumerate(minibatches):
+            if label is not None:
+                x = x[y == label]
+            xs.append(x)
+            ds.append(torch.full((x.shape[0],), i, dtype=torch.int64, device=self.device))
+        return torch.cat(xs), torch.cat(ds)
 
+    def update(self, minibatches):
         if self.step < self.switch_step:
-            all_d = torch.cat(
-                [
-                    torch.full((x.shape[0],), i, dtype=torch.int64, device=self.device)
-                    for i, (x, y) in enumerate(minibatches)
-                ]
-            )
+            all_x, all_d = self._confounder_batch(minibatches)
+            if all_d.numel() == 0:  # no eligible sample in this step
+                self.step += 1
+                return {"loss": 0.0, "delta_w": 0.0}
             logits_d = self.ft_model(all_x)
             loss = F.cross_entropy(logits_d, all_d)
         else:
+            all_x = torch.cat([x for x, y in minibatches])
             all_y = torch.cat([y for x, y in minibatches])
             if self.step == self.switch_step:
                 # checkpointing cum_delta_c
@@ -1207,6 +1216,13 @@ class DualFilter(Algorithm):
                 self.ft_model = torch.nn.Sequential(
                     OrderedDict([("featurizer", self.featurizer), ("classifier", classifier)])
                 ).to(self.device)
+                # measure task-phase changes from this model's starting weights,
+                # not from the end of the confounder phase
+                self.reference_w = {
+                    name: param.detach().clone()
+                    for name, param in self.ft_model.named_parameters()
+                    if name in self.tracked_layers
+                }
                 self.cum_delta = {
                     name: torch.zeros_like(weight).to(self.device) for name, weight in self.reference_w.items()
                 }
@@ -1257,8 +1273,9 @@ class DualFilter(Algorithm):
             else:
                 raise ValueError(f"Invalid mask type: {mask_type}")
 
-            mask_dict[kp] = ~mask  # Inverts mask (1 -> 0, 0 -> 1)
-            mask_dict[kp][mask_dict[kp] == 0.0] = ablat_rate
+            # multiplicative factor: ablat_rate on selected weights, 1 elsewhere.
+            # Must be floating point, a boolean mask would turn any nonzero rate into 1.
+            mask_dict[kp] = torch.ones_like(wp).masked_fill_(mask, ablat_rate)
 
         self.ft_model_masked = copy.deepcopy(self.ft_model)
         with torch.no_grad():
