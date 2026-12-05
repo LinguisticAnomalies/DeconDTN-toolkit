@@ -1128,8 +1128,10 @@ class DualFilter(Algorithm):
             OrderedDict([("featurizer", self.featurizer), ("classifier", self.classifier)])
         )
 
-        self.tracked_layers = alg_utils.track_layers(
-            self.reference_model, emb=self.hparams["mask_emb"], classifier=self.hparams["mask_clf"]
+        self.tracked_layers = self._maskable(
+            alg_utils.track_layers(
+                self.reference_model, emb=self.hparams["mask_emb"], classifier=self.hparams["mask_clf"]
+            )
         )
         self.reference_w = {
             name: param.data.to(self.device)
@@ -1159,29 +1161,28 @@ class DualFilter(Algorithm):
                         self.reference_w[name] = weights
         return cum_delta
 
-    def _binarize(
-        self, cum_delta: dict[str, torch.Tensor], mask_threshold: float, bins: int = 1000
-    ) -> dict[str, torch.Tensor]:
-        """Binarize cumulative delta weights based on threshold"""
+    def _maskable(self, names):
+        """Keep only weight matrices (attention, feed-forward, classifier) and the word
+        embeddings, as in the original DualFilter. Biases, LayerNorm and position/token-type
+        embeddings are excluded: zeroing them breaks the network."""
+        params = dict(self.reference_model.named_parameters())
+        keep = []
+        for name in names:
+            if params[name].dim() != 2 or "LayerNorm" in name or "pooler" in name:
+                continue
+            if "embeddings" in name and "word_embeddings" not in name:
+                continue
+            keep.append(name)
+        return keep
+
+    def _binarize(self, cum_delta: dict[str, torch.Tensor], mask_threshold: float) -> dict[str, torch.Tensor]:
+        """Select the top `mask_threshold` fraction of weights by cumulative change, using an
+        exact global quantile across all tracked tensors."""
         assert 0 < mask_threshold and mask_threshold <= 1
-        all_min = min(d.min().item() for d in cum_delta.values())
-        all_max = max(d.max().item() for d in cum_delta.values())
-
-        # build a global histogram
-        hist = torch.zeros(bins, device=self.device)
-        for v in cum_delta.values():
-            h = torch.histc(v, bins=bins, min=all_min, max=all_max)
-            hist += h
-
-        # find the bin that corresponds to the (1 - mask_ratio) quantile
-        cum_sum = torch.cumsum(hist, dim=0)
-        target_count = cum_sum[-1] * (1 - mask_threshold)
-        bin_idx = torch.searchsorted(cum_sum, target_count)
-
-        # convert bin index back to a threshold value
-        threshold = all_min + (bin_idx / bins) * (all_max - all_min)
-
-        return {k: (v > threshold).to(v.dtype) for k, v in cum_delta.items()}
+        flat = torch.cat([d.flatten().float().cpu() for d in cum_delta.values()])
+        k = max(1, int(round(flat.numel() * (1 - mask_threshold))))
+        threshold = flat.kthvalue(k).values.item()
+        return {name: (v > threshold).to(v.dtype) for name, v in cum_delta.items()}
 
     def _confounder_batch(self, minibatches):
         """Inputs and domain targets for the confounder phase. If the `confounder_label`
@@ -1268,8 +1269,8 @@ class DualFilter(Algorithm):
                 mask = (wp == 0.0) & (wc == 1.0)
             elif mask_type == "I":
                 mask = (wp == 1.0) & (wc == 1.0)
-            elif mask_type == "A":
-                mask = wp == 1.0
+            elif mask_type == "A":  # union M_I | M_D = top-k of the confounder model
+                mask = wc == 1.0
             else:
                 raise ValueError(f"Invalid mask type: {mask_type}")
 

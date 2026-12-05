@@ -119,7 +119,7 @@ def _hparams(algorithm, dataset, random_seed):
         _hparam("pz", 0.5, lambda r: 0.5)
 
     elif algorithm == "DualFilter":
-        _hparam("mask_threshold", 0.5, lambda r: r.uniform(0.5, 0.9))
+        _hparam("mask_threshold", 0.15, lambda r: r.uniform(0.05, 0.35))  # fraction of weights selected
         _hparam("mask_type", "A", lambda r: r.choice(["D", "I", "A"]).item())
         _hparam("ablat_rate", 0.0, lambda r: r.uniform(0.0, 0.9))
         # task label to restrict the confounder phase to; None uses all samples
