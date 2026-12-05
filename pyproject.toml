@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "decon_dtn_toolkit"
-version = "0.1.0"
+version = "0.1.1"
 description = "A toolkit for addressing confounding effects in text classification problems"
 readme = "README.md"
 license = "MIT"
@@ -19,10 +19,12 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Text Processing :: Linguistic",
 ]
-requires-python = ">=3.10"
+requires-python = ">=3.10, <3.15"
 dependencies = [
     "datasets>=4.5.0",
     "pandas>=2.3.3",
@@ -75,12 +77,19 @@ name = "pytorch-cu118"
 url = "https://download.pytorch.org/whl/cu118"
 explicit = true
 
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
 [tool.uv.sources]
 torch = [
-  { index = "pytorch-cu118", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+  { index = "pytorch-cu118", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and python_version < '3.11'" },
+  { index = "pytorch-cu128", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and python_version >= '3.11'" },
 ]
 torchvision = [
-  { index = "pytorch-cu118", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+  { index = "pytorch-cu118", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and python_version < '3.11'" },
+  { index = "pytorch-cu128", marker = "(sys_platform == 'linux' or sys_platform == 'win32') and python_version >= '3.11'" },
 ]
 
 [tool.ty]
