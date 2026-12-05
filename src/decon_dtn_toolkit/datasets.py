@@ -46,7 +46,7 @@ class ProvenanceShiftDataset:
         self.alpha_empirical_max = kwargs.get("alpha_empirical_max", 10)
         self.alpha_empirical_min = kwargs.get("alpha_empirical_min", 0.1)
         self.kwargs = kwargs
-        if data:
+        if data is not None:
             self.data = data
         else:
             self.data = self._process(**kwargs)

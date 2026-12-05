@@ -29,6 +29,13 @@ class InfiniteDataLoader:
     def __init__(self, dataset, weights, batch_size, num_workers):
         super().__init__()
 
+        if weights is None and len(dataset) < batch_size:
+            # with drop_last=True no batch could ever be formed and iteration would hang forever
+            raise ValueError(
+                f"Training split has {len(dataset)} samples, fewer than batch_size={batch_size}. "
+                "Reduce batch_size or enlarge the split."
+            )
+
         if weights is not None:
             sampler = torch.utils.data.WeightedRandomSampler(weights, replacement=True, num_samples=batch_size)
         else:
